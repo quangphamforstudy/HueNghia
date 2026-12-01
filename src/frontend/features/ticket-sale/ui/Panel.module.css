@@ -1,0 +1,253 @@
+/* Lớp riêng của feature ticket-sale: thẻ chọn thanh toán (PayMethodToggle), modal Đặt lại vé (rb*) và sơ đồ ghế thu nhỏ (mini*). Khung chung: panelStyles ở shared/ui. */
+/* Thẻ chọn phương thức (Tiền mặt / Chuyển khoản) — dùng trong modal Đặt cọc, Xác nhận thanh toán, Hủy vé. */
+.payToggle {
+  display: flex;
+  gap: 10px;
+}
+
+.payOpt {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: 10px;
+  background: var(--white);
+  cursor: pointer;
+}
+
+.payOpt input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.payOpt svg {
+  width: 17px;
+  height: 17px;
+  stroke: var(--text-main);
+}
+
+.payOpt span {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.payOpt:hover {
+  border-color: #16a34a;
+}
+
+.payOn {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.07);
+}
+
+.payOn svg {
+  stroke: #16a34a;
+}
+
+.payOn span {
+  font-weight: 700;
+  color: #16a34a;
+}
+
+.payOpt:has(input:focus-visible) {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+/* ===== Modal "Đặt lại vé" (#rebookModal .rebook-panel của bản cũ, 09-rebook-modal.css): trái = khách + chọn phơi, phải = chọn ghế + giá ===== */
+.rbPanel {
+  width: 960px;
+}
+
+.rbBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.rbLeft {
+  flex: 0 0 520px;
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--border-gray);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rbRight {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rbTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.rbCount {
+  font-weight: 600;
+  color: var(--red);
+}
+
+.rbTrips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.rbEmpty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+/* Thẻ Giá vé & Đặt cọc dưới sơ đồ ghế: gọn hơn tờ vé xem trước, bỏ 2 lỗ bấm vé. */
+.rbPrice {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+}
+
+.rbPrice::before,
+.rbPrice::after {
+  display: none;
+}
+
+/* Sơ đồ ghế thu nhỏ (.ch-mini-seat-map): tự cuộn trong phần cao còn lại của cột phải. */
+.miniMap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.miniFloors {
+  display: flex;
+  gap: 14px;
+}
+
+.miniFloor {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.miniTitle {
+  margin-bottom: 6px;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.miniGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 4px;
+}
+
+.miniSeat {
+  padding: 8px 4px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.miniEmpty {
+  border-color: var(--black);
+}
+
+.miniEmpty:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.miniOn {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+
+.miniTaken {
+  background: var(--surface);
+  color: var(--text-sub);
+  cursor: not-allowed;
+}
+
+.miniHidden {
+  visibility: hidden;
+}
+
+/* Nối tuyến: ghế đã có vé ở chặng khác, chặng của khách còn trống. */
+.miniShared {
+  border-color: #e8a33d;
+  background: #fff7e8;
+  color: #9a5b00;
+}
+
+.miniLegend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.miniDot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1.5px solid;
+  border-radius: 3px;
+}
+
+@media (max-width: 900px) {
+  .rbBody {
+      flex-direction: column;
+      overflow-y: auto;
+  }
+  .rbLeft {
+      flex: 0 0 auto;
+      border-right: none;
+      border-bottom: 1px solid var(--border-gray);
+  }
+}
+
+/* Thu gọn form trong modal Đặt lại vé (không đổi panel Đặt vé / form Rước liền dùng chung các lớp form / row / field của panelStyles). */
+.rbPanel .rbForm {
+  gap: 10px;
+}
+.rbPanel .rbRow {
+  gap: 10px 12px;
+}
+.rbPanel .rbField {
+  gap: 4px;
+}

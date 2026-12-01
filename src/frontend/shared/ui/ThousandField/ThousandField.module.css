@@ -1,0 +1,29 @@
+/* Ô tiền theo nghìn: ô nhập + đuôi ".000đ" dính liền bên phải (cùng kiểu ô Kết ca). Font kế thừa từ form chứa nó. */
+.wrap {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+/* !important: thắng kiểu ô nhập chung của khung Admin (.fld input:not(...)) để bo góc liền với đuôi. */
+.wrap > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  text-align: right;
+}
+.suffix {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-left: none;
+  border-radius: 0 var(--ak-radius-sm, 6px) var(--ak-radius-sm, 6px) 0;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}

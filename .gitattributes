@@ -1,0 +1,16 @@
+# Thống nhất kết thúc dòng: LF trong repo và khi checkout.
+# `text=auto`: file ĐÃ commit bằng CRLF (vài file đăng nhập/đổi mật khẩu của frontend) được Git giữ nguyên, không tự đổi.
+* text=auto eol=lf
+
+# Tệp nhị phân
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# File batch của Windows PHẢI là CRLF (LF làm hỏng nhãn goto)
+*.bat text eol=crlf
+*.cmd text eol=crlf

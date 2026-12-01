@@ -1,0 +1,14 @@
+/* Tên tài khoản dưới họ tên: chữ nhỏ, xanh khi đã có, xám khi chưa có; 1 dòng, quá dài cắt "…" (rê chuột xem đủ ở title). */
+.accountLine {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #047857;
+}
+.noAccount {
+  font-weight: 500;
+  color: var(--text-sub);
+}

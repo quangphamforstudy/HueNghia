@@ -1,0 +1,994 @@
+/* Trang đặt vé khách: nền xám nhạt, thẻ trắng viền mảnh, nhấn đỏ Huệ Nghĩa. Mọi khối chữ dài dùng overflow-wrap để không tràn. */
+.page {
+  padding: 20px 0 8px;
+}
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+.crumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+.crumbs a:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-bottom: 14px;
+}
+.title h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.title span {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-deco-pink);
+  color: var(--color-danger-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.searchBar {
+  margin-bottom: 18px;
+}
+
+/* ---------- thanh tiến trình ---------- */
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  min-width: 0;
+}
+.stepBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: left;
+}
+.stepBtn:not(:disabled) {
+  cursor: pointer;
+}
+.stepBtn:not(:disabled):hover {
+  border-color: var(--color-brand);
+}
+.stepBtn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.stepDot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 800;
+}
+.stepDot svg {
+  width: 14px;
+  height: 14px;
+}
+.stepLabel {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stepActive .stepBtn {
+  border-color: var(--color-brand);
+  background: var(--color-deco-pink);
+  color: var(--color-text);
+}
+.stepActive .stepDot {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.stepDone .stepBtn {
+  color: var(--color-text);
+}
+.stepDone .stepDot {
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark);
+}
+
+/* ---------- bố cục chính + tóm tắt ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 20px;
+}
+.main {
+  min-width: 0;
+}
+.summary {
+  position: sticky;
+  top: 84px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+.summary h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.sumTotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--color-border);
+}
+.sumTotal span {
+  font-weight: 700;
+}
+.sumTotal strong {
+  color: var(--color-brand);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+/* ---------- thẻ nội dung của từng bước ---------- */
+.panel {
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panelTitle {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 800;
+}
+.panelHead .panelTitle {
+  margin-bottom: 8px;
+}
+.count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.routeLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.routeLine svg {
+  width: 14px;
+  height: 14px;
+}
+.routeLine b {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- bước 1: chọn điểm đón / trả ---------- */
+.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.station {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+.station:hover {
+  border-color: var(--color-brand);
+}
+.station input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.station:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.stationOn {
+  border-color: var(--color-brand);
+  background: var(--color-deco-pink);
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+.pin {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.pin svg {
+  width: 16px;
+  height: 16px;
+}
+.pinShuttle {
+  background: var(--color-surface-dark);
+}
+.stationText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.stationText b {
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.stationText em {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+.tag {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 10px 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend .pin {
+  width: 22px;
+  height: 22px;
+}
+.legend .pin svg {
+  width: 12px;
+  height: 12px;
+}
+.hint {
+  margin: 12px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+
+/* ---------- nút / hành động ---------- */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.actionsSplit {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.actionsCenter {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.actionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ghostBtn,
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ghostBtn:hover:not(:disabled) {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+.ghostBtn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.primaryLink {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.primaryLink:hover {
+  background: var(--color-brand-hover);
+}
+.ghostBtn:focus-visible,
+.primaryLink:focus-visible,
+.chooseBtn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-danger-text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---------- trạng thái tải / lỗi / rỗng ---------- */
+.state,
+.stateError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 24px 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+  text-align: center;
+}
+.stateError {
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-weight: 600;
+  text-align: left;
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-brand);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- bước 2: bộ lọc + danh sách chuyến ---------- */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.filters select,
+.field input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.filters select:focus-visible,
+.field input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.tripList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trip {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.tripOpen {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 1px var(--color-brand);
+}
+.tripFull {
+  background: var(--color-surface-subtle);
+}
+.tripRow {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+.tripTime {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.times strong {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.times sup {
+  margin-left: 2px;
+  color: var(--color-brand);
+  font-size: 11px;
+  font-weight: 800;
+}
+.times svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-muted);
+}
+.duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.duration svg {
+  width: 13px;
+  height: 13px;
+}
+.tripInfo {
+  min-width: 0;
+}
+.vehicle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.vehicle b {
+  font-size: 15.5px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.seatsLeft {
+  color: #0f6a37;
+  font-size: 13px;
+  font-weight: 700;
+}
+.seatsLow {
+  color: #9a4a00;
+}
+.seatsNone {
+  color: var(--color-danger-text);
+}
+.stops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.stops svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.amenities li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+.amenities svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.tripSide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.price {
+  color: var(--color-brand);
+  font-size: 19px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.chooseBtn {
+  min-width: 112px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-md);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chooseBtn:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+.chooseBtn:disabled {
+  border-color: var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.chooseOn {
+  background: var(--color-surface);
+  color: var(--color-brand);
+}
+.chooseOn:hover:not(:disabled) {
+  background: var(--color-deco-pink);
+}
+.tripSeats {
+  padding: 0 16px 16px;
+  border-top: 1px dashed var(--color-border);
+  padding-top: 14px;
+}
+
+/* ---------- sơ đồ ghế ---------- */
+.floors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px 36px;
+}
+.floor {
+  min-width: 0;
+}
+.floor h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.seatGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 54px);
+  gap: 8px;
+}
+.seatGrid3 {
+  grid-template-columns: repeat(3, 50px);
+  gap: 6px;
+}
+.seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seat svg {
+  width: 20px;
+  height: 20px;
+  color: #8a949f;
+}
+.seat:hover:not(:disabled) {
+  border-color: var(--color-brand);
+}
+.seat:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.seatOn {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.seatOn svg {
+  color: var(--color-on-brand);
+}
+.seatTaken {
+  border-color: var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.seatTaken svg {
+  color: #b4bbc3;
+}
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-border-input);
+  border-radius: 4px;
+  background: var(--color-surface);
+}
+.swatchOn {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+}
+.swatchTaken {
+  border-color: var(--color-border);
+  background: var(--color-surface-subtle);
+}
+.seatBox .legend {
+  justify-content: center;
+  margin-top: 14px;
+}
+.seatBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+.seatSum {
+  min-width: 0;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.total {
+  color: var(--color-brand);
+  font-size: 16px;
+}
+
+/* ---------- bước 3: form hành khách ---------- */
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.field {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.req {
+  color: var(--color-danger);
+}
+.opt {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.inputWrap {
+  position: relative;
+}
+.inputIcon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  color: var(--color-icon-muted);
+  pointer-events: none;
+}
+.inputIcon svg {
+  width: 100%;
+  height: 100%;
+}
+.inputWrap input {
+  height: 46px;
+  padding-left: 40px;
+  font-size: 15px;
+}
+.inputBad input {
+  border-color: var(--color-danger);
+}
+.fieldError {
+  margin: 6px 0 0;
+  color: var(--color-danger-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-subtle);
+  font-size: 13.5px;
+}
+.notice svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--color-brand);
+}
+.notice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- bảng nhãn – giá trị ---------- */
+.rows {
+  margin: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-surface-subtle);
+  font-size: 14.5px;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.row dt {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.row dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.summary .row {
+  grid-template-columns: 74px minmax(0, 1fr);
+  padding: 6px 0;
+  font-size: 13.5px;
+}
+
+/* ---------- hoàn tất ---------- */
+.done {
+  text-align: center;
+}
+.done .rows,
+.done .notice {
+  text-align: left;
+}
+.doneIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark);
+}
+.doneIcon svg {
+  width: 28px;
+  height: 28px;
+}
+.doneLead {
+  margin: 0 0 10px;
+  color: var(--color-text-muted);
+}
+.ticketNo {
+  display: inline-block;
+  max-width: 100%;
+  margin-bottom: 16px;
+  padding: 8px 22px;
+  border: 2px dashed var(--color-brand);
+  border-radius: var(--radius-lg);
+  background: var(--color-deco-pink);
+  color: var(--color-danger-text);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .summary {
+    position: static;
+  }
+  .summary .sumTotal {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .tripRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .tripInfo {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .tripSide {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cols,
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+  .title h1 {
+    font-size: 20px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .stepper {
+    gap: 4px;
+  }
+  .stepBtn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 4px;
+    text-align: center;
+  }
+  .stepLabel {
+    max-width: 100%;
+    font-size: 11.5px;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+  .row {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .seatBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .actions button,
+  .actions a {
+    flex: 1 1 auto;
+  }
+}

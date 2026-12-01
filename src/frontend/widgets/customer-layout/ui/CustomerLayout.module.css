@@ -1,0 +1,276 @@
+/* Khung trang khách hàng: nền sáng, chữ đen, nhấn đỏ Huệ Nghĩa — cùng token và font (Be Vietnam Pro) với phần còn lại của web. */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: 15px;
+  line-height: 1.5;
+  /* Biến của bộ ô nhập dùng chung (DateInput) — gán theo token trang khách. */
+  --text-sub: var(--color-icon-muted);
+}
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ---------- thanh hotline ---------- */
+.topbar {
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark-muted);
+  font-size: 13px;
+}
+.topbar .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+}
+.hotline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-on-dark);
+  font-weight: 600;
+  text-decoration: none;
+}
+.hotline svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-brand-on-dark);
+}
+.hotline span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topLink {
+  flex: none;
+  color: var(--color-on-dark-muted);
+  text-decoration: none;
+}
+.topLink:hover {
+  color: var(--color-on-dark);
+}
+
+/* ---------- đầu trang ---------- */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.brandBadge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-lg);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.brandBadge svg {
+  width: 24px;
+  height: 24px;
+}
+.brandText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.brandText b {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brandText span {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.navLink {
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.navLink:hover {
+  background: var(--color-surface-subtle);
+}
+.navLink:focus-visible,
+.topLink:focus-visible,
+.hotline:focus-visible,
+.brand:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.navActive {
+  background: var(--color-deco-pink);
+  color: var(--color-danger-text);
+}
+
+/* ---------- nội dung ---------- */
+.main {
+  flex: 1;
+}
+.loading {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* ---------- chân trang ---------- */
+.footer {
+  margin-top: 48px;
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark-muted);
+}
+.footerGrid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.6fr;
+  gap: 32px;
+  padding-top: 36px;
+  padding-bottom: 28px;
+}
+.footBlock {
+  min-width: 0;
+}
+.footBlock h2 {
+  margin: 0 0 8px;
+  color: var(--color-on-dark);
+  font-size: 18px;
+  font-weight: 800;
+}
+.footBlock h3 {
+  margin: 0 0 10px;
+  color: var(--color-on-dark);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.footBlock p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.footLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.footLine svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--color-brand-on-dark);
+}
+.footLine span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.footLine b {
+  display: block;
+  color: var(--color-on-dark);
+  font-weight: 600;
+}
+.footLine em {
+  display: block;
+  font-style: normal;
+}
+.footMuted {
+  color: var(--color-on-dark-muted);
+}
+.copy {
+  border-top: 1px solid var(--color-border-on-dark);
+  padding: 14px 0;
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .footerGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .footerGrid .footBlock:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+  /* Điện thoại: logo một hàng, menu (4 mục) một hàng riêng — không để menu ép tên nhà xe còn một chữ. */
+  .headerRow {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-height: 0;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+  .brand {
+    flex: 1 1 100%;
+  }
+  .brandText span {
+    display: none;
+  }
+  .brandBadge {
+    width: 38px;
+    height: 38px;
+  }
+  .nav {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .navLink {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .topLink {
+    display: none;
+  }
+  .footerGrid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}

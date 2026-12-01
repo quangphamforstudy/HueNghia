@@ -1,0 +1,35 @@
+.form {
+  width: 100%;
+}
+
+/* Hover chỉ đậm màu nhẹ (Button) + mũi tên nhích sang phải — không thêm bóng/nổi khối. */
+.submit {
+  margin-top: 6px;
+  min-height: 54px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loginIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.arrow {
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.submit:hover:not(:disabled) .arrow {
+  transform: translateX(3px);
+}

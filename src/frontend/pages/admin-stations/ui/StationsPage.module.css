@@ -1,0 +1,149 @@
+/* Trang Trạm xe (station + stop_station) — bố cục theo #viewStations của source cũ (admin.css). */
+
+/* Cột "Thứ tự": số + ▲▼ nhỏ xếp dọc, co vừa nội dung. */
+.colOrder {
+  width: 1%;
+  white-space: nowrap;
+}
+td.colOrder {
+  text-align: left;
+}
+.ordNo {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 4px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.mv {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+}
+.mv button {
+  width: 16px;
+  height: 11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 8px;
+  line-height: 11px;
+  cursor: pointer;
+}
+.mv button:hover:not(:disabled) {
+  color: var(--text-main);
+}
+.mv button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Dòng tiêu đề nhóm theo tỉnh. */
+.groupRow td {
+  padding: 6px 12px;
+  background: var(--surface-2);
+  font-size: 13px;
+  text-align: left;
+}
+.groupCount {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+/* Cột ngắn (mã, hotline, ngày giờ): không xuống dòng để bảng gọn. */
+.audit {
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Modal "Cập nhật danh mục tỉnh": mỗi tỉnh một khung, các nút dồn phải. */
+.rgList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+.rgRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+}
+.rgRowOff {
+  opacity: 0.7;
+  background: var(--surface-2);
+}
+.rgName {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rgMeta {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.rgActs {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+.rgAdd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+@media (max-width: 620px) {
+  .rgRow {
+    flex-wrap: wrap;
+  }
+  .rgName {
+    flex-basis: 100%;
+  }
+}
+
+/* Cột chữ dài: giữ bề rộng tối thiểu để không bị các cột ngắn ép xuống dòng từng chữ (bảng tự cuộn ngang khi hẹp). */
+/* Tên trạm / điểm dừng luôn 1 dòng (tên rất dài thì bảng cuộn ngang); địa chỉ là cột co giãn, rộng tối thiểu đủ ~2 dòng gọn. */
+.colName {
+  min-width: 170px;
+  white-space: nowrap;
+}
+.colAddr {
+  min-width: 200px;
+}
+
+/* Bảng 11 cột: ô đệm hẹp (ak.dense) + tiêu đề 1 dòng (mặc định của AdminKit); màn < 1440px ẩn cột "Tạo" (ak.hideNarrow). */
+/* Cột Thao tác: co vừa nút "Cập nhật ▾" (nút giữ kiểu chuẩn của RowMenu như mọi trang khác), lề hai bên bằng nhau. */
+table.compact .colActions {
+  width: 1%;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+/* Hai hotline trong một ô: nhãn nhỏ + số; lề phải rộng hơn để dãy số không sát nhãn Trạng thái ở cột bên. */
+table.compact td.hotline {
+  padding-right: 16px;
+}
+.hotline {
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.hotLabel {
+  display: inline-block;
+  min-width: 36px;
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+}

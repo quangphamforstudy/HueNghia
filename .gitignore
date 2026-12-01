@@ -1,0 +1,26 @@
+# Tài liệu thiết kế nội bộ
+docs/
+
+# Phụ thuộc, build, môi trường
+node_modules/
+dist/
+dist-e2e/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage/
+# Kết quả Playwright (E2E)
+test-results/
+playwright-report/
+
+# Editor và hệ điều hành
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+.vite/
+
+# Tài khoản test (chỉ để xem / test trên máy, không commit)
+TAI-KHOAN-TEST.md

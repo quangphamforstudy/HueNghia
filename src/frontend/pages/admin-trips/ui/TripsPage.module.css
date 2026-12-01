@@ -1,0 +1,702 @@
+/* Trang Phơi xe — theo .phoi-card / .status-badge / .station-pick-pill / .route-timeline của source cũ (HueNghiaMain admin.css),
+   chỉnh cho cân: thẻ cùng hàng cao bằng nhau, 3 ô meta chia đều, 2 nút footer bằng nhau và luôn sát đáy thẻ. */
+
+/* ---------- Thanh lọc: 5 ô lọc + 3 nút cùng 1 hàng từ màn 1366px (vùng nội dung ~1024px trở lên); hẹp hơn thì xuống hàng.
+   Ngày rộng cố định vừa "dd/mm/yyyy"; ô tìm kiếm co giãn nhiều hơn 3 ô chọn; các nút không co. ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.fSearch {
+  flex: 1.6 1 0;
+  min-width: 150px;
+}
+.fDate {
+  flex: 0 0 140px;
+}
+.fSelect {
+  flex: 1 1 0;
+  min-width: 110px;
+}
+.toolbar > :last-child {
+  flex: 0 0 auto;
+}
+/* Ô gõ-tìm (SearchSelect) của AdminKit cao 38px nền xám nhạt → ô tên phơi, ô ngày và các nút theo cùng khung để nhãn,
+   mép trên và mép dưới của cả hàng thẳng nhau. */
+.toolbar input:not([role='combobox']) {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.toolbar input:not([role='combobox']):focus {
+  background: var(--white);
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.toolbar > :last-child button {
+  height: 38px;
+}
+@media (min-width: 1366px) {
+  .toolbar {
+    flex-wrap: nowrap;
+  }
+  .fSearch,
+  .fSelect {
+    min-width: 0;
+  }
+}
+
+/* ---------- Lưới thẻ: thẻ rộng tối thiểu 320px (đủ giờ + biển số + badge 1 dòng) → 4 / 3 / 2 / 1 cột theo bề rộng ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.gridWrap {
+  margin-top: 4px;
+}
+/* Thanh thao tác dính đáy màn hình che hàng thẻ cuối → chừa chỗ. */
+.gridWrapBar {
+  padding-bottom: 84px;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 16px;
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.empty svg {
+  width: 44px;
+  height: 44px;
+  opacity: 0.5;
+}
+.footer {
+  margin-top: 14px;
+  border: 1px solid var(--grid-line);
+}
+
+/* ---------- Thẻ phơi ---------- */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border-gray);
+  border-left: 4px solid #9ca3af;
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  cursor: pointer;
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.card:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.07);
+}
+.card:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.card[data-status='selling'] {
+  border-left-color: #16a34a;
+}
+.card[data-status='notDeparted'] {
+  border-left-color: #d97706;
+}
+.card[data-status='departed'],
+.card[data-status='reopened'] {
+  border-left-color: #6366f1;
+}
+.card[data-status='cancelled'] {
+  border-left-color: #dc2626;
+  opacity: 0.7;
+}
+.cardPicked {
+  border-color: var(--red);
+  background: var(--red-light);
+}
+
+/* Hàng 1: [giờ] [biển số] ........ [badge trạng thái] — không xuống dòng; biển số hiện đủ, badge không bị thu nhỏ. */
+.top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+.schedule {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.timeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.time {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+/* = .trip-plate-inline */
+.plate {
+  flex: 0 0 auto;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  background: var(--red-light);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--red);
+  white-space: nowrap;
+}
+.date {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+/* = .status-badge + các màu trạng thái */
+.status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+/*
+ * Thẻ phơi (320px): [#n] [giờ] [biển số] ........ [badge trạng thái] [nút tick] [nút lộ trình] trên MỘT hàng, không xuống dòng. Đã đo bằng Chromium:
+ * "Chưa chỉ định" (badge dài nhất) + biển số dài 29LD-123.45 vẫn vừa khi thu gọn chip, #n chỉ còn chữ (không khung), bỏ chấm tròn của badge và thu nhỏ
+ * hai nút góc phải. Biển số chỉ cắt "…" (có tooltip) khi thật sự hết chỗ, không bao giờ đè lên badge.
+ */
+.card .top {
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding-left: 10px;
+}
+.card .topPadOne {
+  padding-right: 32px;
+}
+.card .topPadTwo {
+  padding-right: 58px;
+}
+.card .timeRow {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.card .stt {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+}
+.card .time {
+  font-size: 14px;
+}
+.card .plate {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 1px 4px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card .status {
+  padding: 3px 6px;
+  font-size: 10.5px;
+}
+.card .status::before {
+  display: none;
+}
+.card .check {
+  right: 10px;
+  width: 18px;
+  height: 18px;
+}
+.card .iconBtn {
+  right: 6px;
+  width: 24px;
+  height: 24px;
+}
+.card .iconBtnShift {
+  right: 32px;
+}
+.status[data-status='unassigned'] {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+.status[data-status='selling'] {
+  background: #d1fae5;
+  color: #047857;
+}
+.status[data-status='departed'],
+.status[data-status='reopened'] {
+  background: var(--red-light);
+  color: var(--red);
+}
+.status[data-status='cancelled'] {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.status[data-status='notDeparted'] {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.name {
+  padding: 10px 12px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-main);
+  overflow-wrap: break-word;
+}
+.nameExtra {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--surface);
+}
+.metaTwo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.metaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.metaItem label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.metaItem span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.metaItem .muted {
+  color: var(--text-sub);
+}
+
+.cardFooter {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: auto;
+  padding: 0 12px 12px;
+}
+.cardFooter button {
+  justify-content: center;
+  gap: 5px;
+}
+.cardFooter svg {
+  width: 14px;
+  height: 14px;
+}
+/* Thẻ phơi mẫu không có footer. */
+.cardTemplate {
+  padding-bottom: 12px;
+}
+.cardTemplate:hover {
+  border-color: var(--red);
+}
+
+/* ---------- Nút góc phải: tick chọn (tròn) + xem lộ trình / sửa mẫu ---------- */
+.check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--text-sub);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+.checkOn {
+  border-color: var(--red);
+  background: var(--red);
+}
+.check svg {
+  width: 12px;
+  height: 12px;
+}
+.iconBtn {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ak-radius-sm);
+  background: none;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.iconBtnShift {
+  right: 38px;
+}
+.iconBtn:hover {
+  background: var(--surface-2);
+  color: var(--red);
+}
+.iconBtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Thanh dính đáy: ô ngày trong thanh tạo hàng loạt ---------- */
+.barField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.barField label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.barField input {
+  min-width: 150px;
+  height: 35px;
+  padding: 0 10px;
+  border: 1.5px solid var(--grid-line);
+  border-radius: var(--ak-radius-md);
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.bulkActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.toggleOn {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+.toggleOn:hover {
+  border-color: var(--red-hover);
+  background: var(--red-hover);
+  color: #fff;
+}
+
+/* ---------- Modal: "Trạm có thể nhận thêm khách" (= .station-pick-pill) ---------- */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 34px;
+  align-items: center;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+}
+.pill input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--red);
+}
+.pillOn {
+  border-color: var(--red);
+  background: var(--red-light);
+  color: var(--red);
+}
+.pillDisabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.fareBox {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px dashed var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--surface-2);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.fareMissing {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a35b00;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* ---------- Dòng trạng thái đầu modal phơi ---------- */
+.modalStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+/* ---------- Modal "Lộ trình chuyến" (= .route-timeline) ---------- */
+.routeHead {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.routeSub {
+  margin: 4px 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.timeline {
+  display: flex;
+  flex-direction: column;
+}
+.step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+/* Đường nối giữa các chấm. */
+.step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: var(--border-gray);
+}
+.dot {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 3px solid var(--text-sub);
+  border-radius: 50%;
+  background: #fff;
+}
+.step[data-kind='start'] .dot {
+  border-color: #16a34a;
+}
+.step[data-kind='end'] .dot {
+  border-color: var(--red);
+  background: var(--red);
+}
+.stepLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.stepName {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+@media (max-width: 640px) {
+  .gridWrapBar {
+    padding-bottom: 170px;
+  }
+  .barField input {
+    min-width: 0;
+  }
+}
+
+/* ---------- Số thứ tự trên thẻ phơi ---------- */
+.stt {
+  flex: 0 0 auto;
+  min-width: 26px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-gray);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-sub);
+}
+
+/* ---------- Nút chuyển dạng thẻ / danh sách ---------- */
+.viewToggle {
+  display: inline-flex;
+  height: 38px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--surface-2);
+}
+.viewToggle button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 100% !important;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.viewToggle button svg {
+  width: 16px;
+  height: 16px;
+}
+.viewToggle button:hover {
+  color: var(--text-main);
+}
+.viewToggle button[aria-pressed='true'] {
+  background: var(--white);
+  color: var(--red);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ---------- Dạng danh sách ---------- */
+.listWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+}
+.list {
+  min-width: 900px;
+}
+.list th,
+.list td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.listRow {
+  cursor: pointer;
+}
+.listRow:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+.listRow[data-status='cancelled'] td {
+  opacity: 0.6;
+}
+.listRow td:first-child {
+  box-shadow: inset 4px 0 0 #9ca3af;
+}
+.listRow[data-status='selling'] td:first-child {
+  box-shadow: inset 4px 0 0 #16a34a;
+}
+.listRow[data-status='notDeparted'] td:first-child {
+  box-shadow: inset 4px 0 0 #d97706;
+}
+.listRow[data-status='departed'] td:first-child,
+.listRow[data-status='reopened'] td:first-child {
+  box-shadow: inset 4px 0 0 #6366f1;
+}
+.listRow[data-status='cancelled'] td:first-child {
+  box-shadow: inset 4px 0 0 #dc2626;
+}
+.listTime {
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.listName {
+  min-width: 180px;
+  font-weight: 700;
+}
+.listActions {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.listActions svg {
+  width: 14px;
+  height: 14px;
+}
+.iconOnly {
+  padding-left: 8px;
+  padding-right: 8px;
+}

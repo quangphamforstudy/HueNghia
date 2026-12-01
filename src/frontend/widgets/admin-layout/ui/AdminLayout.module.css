@@ -1,0 +1,573 @@
+/* =========================================================
+   Khung Admin — port từ src/pages/admin/admin.css của source cũ (phần APP SHELL, TOPBAR, SIDEBAR,
+   MAIN CONTENT). Token màu lấy từ AdminKit .theme (gắn cùng lên .app).
+   ========================================================= */
+.app {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+/* Thu gọn sidebar thành 1 cột icon — đổi 1 biến là cả khối logo lẫn sidebar cùng co. */
+.app.collapsed {
+  --admin-sidebar-w: 72px;
+}
+
+.layout {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+/* ===== TOPBAR ===== */
+.topbar {
+  height: 64px;
+  flex: 0 0 auto;
+  padding: 0 28px 0 0;
+  background: var(--white);
+  border-bottom: 1px solid var(--border-gray);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand {
+  position: relative;
+  width: var(--admin-sidebar-w);
+  flex: 0 0 var(--admin-sidebar-w);
+  height: 100%;
+  background: var(--brand-red);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 10px;
+  transition:
+    width 0.24s ease,
+    flex-basis 0.24s ease;
+}
+/* Che vạch border-bottom xám của topbar ngay dưới khối logo, nối liền logo với sidebar cùng màu đỏ. */
+.brand::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--sidebar-red);
+}
+.brandBadge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+.brandBadge svg {
+  width: 20px;
+  height: 20px;
+  stroke: var(--red);
+}
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+.brandText b {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+  white-space: nowrap;
+}
+.brandText span {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.95);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.menuBtn {
+  margin-left: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+.menuBtn:hover {
+  background: #f1f5f9;
+  color: var(--black);
+}
+.menuBtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-sub);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.bcHome {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+.bcPart {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bcSep {
+  flex: 0 0 auto;
+  color: #475569;
+}
+.bcSeg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bcCurrent {
+  color: var(--text-main);
+  font-weight: 800;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.iconBtn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-gray);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+.iconBtn:hover {
+  background: #f1f5f9;
+  color: var(--black);
+}
+.iconBtn svg {
+  width: 18px;
+  height: 18px;
+}
+/* Nhãn trạng thái hệ thống (GET /api/health). */
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.healthDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.health_ok {
+  color: #15803d;
+  background: #dcfce7;
+}
+.health_degraded {
+  color: #b45309;
+  background: #fef3c7;
+}
+.health_down {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+/* Chấm đỏ báo còn thông báo chưa đóng trên chuông. */
+.badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 2px solid var(--white);
+}
+
+.divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-gray);
+  flex: 0 0 auto;
+}
+
+.userMenu {
+  position: relative;
+}
+.userChip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-gray);
+  background: var(--white);
+  border-radius: 999px;
+  padding: 4px 14px 4px 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--t-fast);
+}
+.userChip:hover {
+  border-color: #cbd5e1;
+  transform: translateY(-1px);
+}
+.userChip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--red-gradient);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(124, 28, 36, 0.25);
+}
+.userPop {
+  position: absolute;
+  right: 0;
+  top: 50px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  min-width: 220px;
+  padding: 10px;
+  box-shadow: var(--shadow-pop);
+  z-index: 50;
+}
+.uName {
+  font-weight: 800;
+  font-size: 14px;
+  padding: 6px 10px 2px;
+  color: var(--black);
+}
+.uRole {
+  font-size: 12px;
+  color: var(--text-sub);
+  padding: 0 10px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 6px;
+}
+.userPop button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 10px;
+  border-radius: var(--ak-radius-sm);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+.userPop button:hover {
+  background: var(--red-light);
+}
+
+/* ===== SIDEBAR ===== */
+.sidebar {
+  flex: 0 0 var(--admin-sidebar-w);
+  width: var(--admin-sidebar-w);
+  background: var(--sidebar-red);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border-gray);
+  box-shadow: 2px 0 12px rgba(15, 23, 42, 0.02);
+  transition:
+    width 0.24s ease,
+    flex-basis 0.24s ease;
+}
+.sidebarScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  scrollbar-width: none;
+}
+.sidebarScroll::-webkit-scrollbar {
+  width: 0;
+}
+.sidebarFooter {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.sidebarDivider {
+  width: calc(100% - 12px);
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  margin: 4px 6px 12px;
+  opacity: 0.8;
+}
+
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: none;
+  padding: 11px 16px;
+  border-radius: var(--ak-radius-md);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.95);
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+.navItem:disabled,
+.userPop button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.navItem + .navItem {
+  margin-top: 2px;
+}
+.navItem:hover:not(.navItemActive) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.navItem:focus-visible,
+.groupToggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: -2px;
+}
+
+/* Mục đang mở: "viên thuốc" trắng nổi trên nền đỏ, chữ/icon đỏ thương hiệu. */
+.navItemActive {
+  background: var(--white);
+  color: var(--red);
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.navIc {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.95);
+  transition: color var(--t-fast);
+}
+.navIc svg {
+  width: 19px;
+  height: 19px;
+}
+.navItem:hover:not(.navItemActive) .navIc {
+  color: #fff;
+}
+.navItemActive .navIc {
+  color: var(--red);
+}
+
+/* Nhóm accordion */
+.groupToggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 11px 16px;
+  margin-top: 6px;
+  border-radius: var(--ak-radius-md);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+  line-height: 1.35;
+  transition: all var(--t-fast);
+}
+.groupToggle:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+/* Vạch trắng nhỏ bên trái khi nhóm đang MỞ. */
+.groupToggle:not(.groupClosed)::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: #fff;
+}
+.groupTitle {
+  flex: 1 1 auto;
+  text-align: left;
+}
+.grpChevron {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.95);
+  transition: transform 0.24s ease-in-out;
+  transform: rotate(180deg);
+}
+.groupClosed .grpChevron {
+  transform: rotate(-90deg);
+}
+
+.groupWrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.24s ease-in-out;
+}
+.groupWrapClosed {
+  grid-template-rows: 0fr;
+}
+.groupInner {
+  overflow: hidden;
+  min-height: 0;
+}
+.group {
+  padding-left: 10px;
+  margin: 4px 0 6px 14px;
+  border-left: 2px solid rgba(255, 255, 255, 0.15);
+}
+
+/* ===== SIDEBAR THU GỌN ===== */
+.collapsed .brand {
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+}
+.collapsed .brandText {
+  display: none;
+}
+.collapsed .sidebar {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.collapsed .navItem,
+.collapsed .groupToggle {
+  justify-content: center;
+  gap: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.collapsed .navLabel,
+.collapsed .groupTitle,
+.collapsed .grpChevron {
+  display: none;
+}
+.collapsed .groupToggle::before {
+  left: -8px;
+}
+/* Icon nhóm tô vàng khi thu gọn — phân biệt "nhóm" với mục con. */
+.collapsed .groupToggle .navIc {
+  color: var(--gold);
+}
+.collapsed .group {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* ===== NỘI DUNG ===== */
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--surface-2);
+  padding: 16px 20px 32px;
+}
+@media (min-width: 1700px) {
+  .main {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+.view {
+  max-width: var(--admin-content-max);
+  min-height: 100%;
+  margin: 0 auto;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+
+@media (max-width: 1024px) {
+  .main {
+    padding: 12px;
+  }
+  .view {
+    padding: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .main {
+    padding: 8px;
+  }
+  .view {
+    padding: 12px;
+    border-radius: var(--ak-radius-md);
+  }
+  .topbar {
+    padding-right: 12px;
+    gap: 8px;
+  }
+  .breadcrumb,
+  .divider {
+    display: none;
+  }
+  .healthLabel {
+    display: none;
+  }
+}

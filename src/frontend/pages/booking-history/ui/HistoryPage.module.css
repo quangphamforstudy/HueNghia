@@ -1,0 +1,292 @@
+/* =========================================================
+   Trang Lịch sử (historyView của ticketstaff.html bản cũ) — lịch sử đặt / bán vé của nhân viên (B34).
+   Thanh lọc + bảng dùng cùng kiểu với các bảng của trang Quản lý vé (chép lại: FSD không cho trang dùng CSS của trang khác).
+   ========================================================= */
+.tableView {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+.tableToolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 56px;
+}
+.tf {
+  /* Các ô lọc chia đều phần ngang còn lại (cùng rộng nhau), nút Bỏ lọc / In danh sách giữ bề rộng theo chữ. */
+  flex: 1 1 0;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tf label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.tf select {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  color: var(--text-main);
+}
+.tf select:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.clearBtn {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.clearBtn:hover {
+  border-color: var(--red);
+  background: var(--red-light);
+}
+.linkBtn {
+  height: 36px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--grid-line);
+  border-right: 1px solid var(--border-gray);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  text-align: center;
+  white-space: nowrap;
+}
+.table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-gray);
+  border-right: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.table th:last-child,
+.table td:last-child {
+  border-right: none;
+}
+.table tbody tr:hover {
+  background: var(--surface-2);
+}
+.center {
+  text-align: center;
+}
+.right {
+  text-align: right;
+  white-space: nowrap;
+}
+.strong {
+  font-weight: 700;
+}
+.muted {
+  color: var(--text-sub);
+}
+.red {
+  color: var(--red);
+  font-weight: 700;
+}
+.emptyCell {
+  padding: 22px 10px !important;
+  text-align: center;
+  color: var(--text-sub);
+}
+.pbtn {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--black);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pbtn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+.pbtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pbtnOutline {
+  border: 1.5px solid var(--red);
+  color: var(--red);
+}
+.pbtnOutline:hover:not(:disabled) {
+  background: var(--red-light);
+}
+.pbtnDanger {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+
+/* ===== Riêng trang Lịch sử ===== */
+.historyView {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--white);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.tripLink {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+.tripLink:hover,
+.tripLink:focus-visible {
+  color: var(--red);
+  text-decoration: underline;
+}
+.staffStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.staffTag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.staffBook {
+  background: #fef3c7;
+  color: #92400e;
+}
+.staffSell {
+  background: var(--red-light);
+  color: var(--red);
+}
+.staffEmpty {
+  color: var(--text-sub);
+}
+.actedAt {
+  white-space: nowrap;
+  font-style: italic;
+  color: var(--text-sub);
+}
+.noteClamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rebookBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.rebookBtn svg {
+  width: 15px;
+  height: 15px;
+}
+.rebookBtn:hover,
+.rebookBtn:focus-visible {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-light);
+}
+.historyEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.historyEmpty svg {
+  width: 36px;
+  height: 36px;
+  stroke: #cbd5e1;
+}
+.dtCol {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+}
+.dtCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.35;
+}
+.dtTime {
+  font-weight: 700;
+}
+
+.tf input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-main);
+}
+.tf input:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}

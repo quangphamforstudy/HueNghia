@@ -1,0 +1,50 @@
+/* Bảng Doanh thu (THU): vừa khung từ màn 1280px mà không phải cuộn ngang — ô đệm ngang hẹp, số tiền cỡ 13px một dòng, cột Phơi xếp ngày trên giờ dưới.
+   Dùng `.grid.grid` để thắng độ ưu tiên của `.table th / td` trong AdminKit mà không phụ thuộc thứ tự nạp CSS. */
+.grid.grid th,
+.grid.grid td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.grid.grid tbody td {
+  font-size: 13px;
+}
+.stamp {
+  display: block;
+  white-space: nowrap;
+}
+
+/* Bảng "Theo phơi": cột PHƠI và HƯỚNG ĐI được ưu tiên chiều rộng và là nơi duy nhất chữ tự xuống dòng (tên hướng, biển số, tài và lơ dài);
+   các cột còn lại (STT, số vé, mọi số tiền, đối soát, tên cột) nằm trên MỘT dòng, vừa khít nội dung. Chỉ khi màn rất hẹp (dưới 1240px) tên cột mới được xuống dòng.
+   Các `.tripGrid` lặp lại để thắng độ ưu tiên của `.table.fit ...` / `.table .colXxx` trong AdminKit. */
+.tripGrid.tripGrid {
+  width: 100%;
+}
+.tripGrid.tripGrid td {
+  white-space: nowrap;
+}
+.tripGrid.tripGrid td.cTrip,
+.tripGrid.tripGrid td.cDir {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tripGrid.tripGrid.tripGrid.tripGrid thead th {
+  white-space: nowrap;
+}
+.tripGrid.tripGrid th.cTrip {
+  width: 45%;
+  min-width: 110px;
+}
+/* Hướng đi căn giữa (cả tên cột lẫn ba dòng tên hướng / biển số / tài và lơ). */
+.tripGrid.tripGrid th.cDir,
+.tripGrid.tripGrid td.cDir {
+  text-align: center;
+}
+.tripGrid.tripGrid th.cDir {
+  width: 30%;
+  min-width: 90px;
+}
+@media (max-width: 1239px) {
+  .tripGrid.tripGrid.tripGrid.tripGrid thead th {
+    white-space: normal;
+  }
+}

@@ -1,0 +1,236 @@
+erDiagram
+    %% ===== TRANG KHÁCH HÀNG (chưa gồm Đặt vé) =====
+    %% Nguồn: src/pages/customer/* (index, login, register, tai-khoan, tra-cuu-ve, tuyen-dung*, customer-*.js).
+    %% Chỉ vẽ bảng MỚI cho khách (customer, customer_account, customer_session, phone_otp, amenity, site_setting) + bảng dùng chung đọc lại.
+    %% Bảng dùng chung giữ đúng tên/cột ở route-erd.mmd, ERD_Gia.mmd, recruitment...; ở đây chỉ vẽ cột khách cần.
+    %% -
+    %% CHỨC NĂNG -> BẢNG
+    %%  1. Đăng ký (register.html)      : INSERT customer_account (SĐT 9-11 số, duy nhất; mật khẩu lưu hash) + gửi OTP (phone_otp).
+    %%                                    customer: tìm theo phone (đã có do mua tại quầy -> dùng lại, KHÔNG ghi đè tên/email; chưa có -> INSERT).
+    %%                                    Chỉ sau khi xác thực OTP (customer_account.phone_verified_at != NULL) mới UPDATE ticket.customer_id cho vé cũ cùng SĐT.
+    %%  2. Đăng nhập (login.html)       : tra customer.phone -> so password_hash -> INSERT customer_session; tick "Ghi nhớ" = remember.
+    %%                                    Sai mật khẩu: failed_attempts + 1; đạt ngưỡng -> đặt locked_until (vd 15 phút). Đúng: reset failed_attempts.
+    %%  3. Đăng xuất                    : UPDATE customer_session.revoked_at = now().
+    %%  4. Tài khoản của tôi            : đọc customer + danh sách ticket của customer_id (ticket thuộc phần Đặt vé, làm sau).
+    %%  5. Tìm chuyến theo điểm đi/đến  : chọn tỉnh đi/đến = region -> direction; danh sách điểm đón/trả lấy từ tuyến
+    %%                                    (route_from_station + route_pickup_station = đón; route_to_station = trả; trạm ở route_pickup_station hiện icon "Có trung chuyển").
+    %%                                    Sau khi chọn trạm, LỌC chuyến theo trip_date: trip.from_station_id = trạm đón HOẶC trạm đón ∈ trip_pickup_station; trip.to_station_id = trạm trả.
+    %%  6. Hiển thị danh sách chuyến    : giờ đi, giờ đến (departure_time + duration_min), loại xe, tiện nghi, giá, số chỗ trống (suy ra).
+    %%  7. Lọc kết quả                  : theo giá, loại xe, khung giờ -> truy vấn trên trip/vehicle_type, KHÔNG có bảng riêng.
+    %%  8. Tuyến phổ biến (trang chủ)   : route active xếp theo route.sort_order + giá thấp nhất từ station_price + vehicle_type.featured_for_trip = TRUE (scope line).
+    %%  9. Tra cứu vé                   : ticket.ticket_no + ticket.phone, không cần đăng nhập.
+    %% 10. Tuyển dụng                   : đọc recruitment_posts có status = active; tab theo category; featured = tin nổi bật.
+    %% 11. Topbar/footer                : site_setting; văn phòng = station.address.
+    %% -
+    %% GIÁ: hiển thị ở danh sách chuyến = station_price(trip.from_station_id, trip.to_station_id, trip.vehicle_type_id).
+    %%      Khi đặt vé dùng trip_seat.price = BẢN CHỤP từ station_price lúc sinh ghế (admin đổi station_price sau đó không làm lệch ghế đã sinh).
+    %% SỐ CHỖ TRỐNG (không lưu): count(trip_seat WHERE is_hidden = false AND ticket_id IS NULL) (pha Đặt vé: loại cả vé hold hết hạn).
+    %% SĐT: luôn lưu chuẩn hoá dạng 0xxxxxxxxx (cả customer.phone, ticket.phone, phone_otp.phone) để so khớp.
+    %% THAY ĐỔI BẢNG CÓ SẴN: thêm trip.duration_min.
+    %% KHÁCH != NHÂN VIÊN: customer_account tách khỏi users; 2 hệ tài khoản không dùng chung phiên.
+    %% customer tồn tại không cần tài khoản (khách mua tại quầy); customer_account chỉ có khi khách tự đăng ký.
+    %% -
+    %% INDEX / RÀNG BUỘC CẦN CÓ
+    %%  direction   : UNIQUE(from_region_id, to_region_id), CHECK(from_region_id <> to_region_id)
+    %%  trip        : INDEX(trip_date, direction_id, status, is_template)
+    %%  trip_seat   : UNIQUE(trip_id, seat_code); INDEX(trip_id, ticket_id, is_hidden)
+    %%  ticket      : INDEX(ticket_no, phone); INDEX(customer_id)
+    %%  phone_otp   : INDEX(phone, expires_at)
+
+    customer ||--o| customer_account : "có tài khoản (tuỳ chọn)"
+    customer_account ||--o{ customer_session : "mỗi lần đăng nhập 1 phiên"
+    customer |o--o{ ticket : "đặt (pha Đặt vé)"
+
+    region ||--o{ station : "tỉnh có trạm"
+    region ||--o{ direction : "tỉnh đi (from_region_id)"
+    region ||--o{ direction : "tỉnh đến (to_region_id)"
+    direction ||--o{ route : "hướng có tuyến"
+    direction ||--o{ trip : "chuyến theo hướng"
+    route |o--o{ trip : "tuyến hiển thị"
+    station ||--o{ trip : "trạm đi (from_station_id)"
+    station ||--o{ trip : "trạm đến (to_station_id)"
+    vehicle_type ||--o{ trip : "loại xe"
+    vehicle_type ||--o{ vehicle_type_amenity : ""
+    amenity ||--o{ vehicle_type_amenity : "tiện nghi của loại xe"
+    vehicle_type ||--o{ station_price : "giá theo loại xe"
+    station ||--o{ station_price : "cặp trạm đi - đến (from/to)"
+    trip ||--o{ trip_seat : "ghế của chuyến"
+    ticket |o--o{ trip_seat : "ghế đã bán (pha Đặt vé)"
+    trip ||--o{ trip_pickup_station : "trạm nhận thêm"
+    station ||--o{ trip_pickup_station : ""
+    route ||--o{ route_from_station : "trạm đi"
+    route ||--o{ route_to_station : "trạm đến"
+    route ||--o{ route_pickup_station : "trạm trung chuyển nhận thêm"
+    station ||--o{ route_from_station : ""
+    station ||--o{ route_to_station : ""
+    station ||--o{ route_pickup_station : ""
+
+    customer {
+        bigint customer_id PK
+        varchar full_name "NOT NULL"
+        varchar phone UK "NOT NULL, chuẩn hoá 0xxxxxxxxx, 9-11 chữ số; khoá đăng nhập"
+        varchar email "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    customer_account {
+        bigint customer_id PK, FK "1-1 với customer"
+        varchar password_hash "NOT NULL, bcrypt/argon2, KHÔNG lưu mật khẩu thô"
+        varchar status "NOT NULL DEFAULT active; active | locked (khoá thủ công)"
+        timestamptz phone_verified_at "NULL = chưa xác thực OTP; chỉ gắn vé cũ sau khi có giá trị"
+        int failed_attempts "NOT NULL DEFAULT 0; sai mật khẩu liên tiếp"
+        timestamptz locked_until "NULL = không khoá; còn hạn = từ chối đăng nhập"
+        timestamptz last_login_at
+        timestamptz created_at
+    }
+
+    customer_session {
+        bigint session_id PK
+        bigint customer_id FK "NOT NULL"
+        varchar token_hash UK "hash của token phát cho trình duyệt"
+        boolean remember "NOT NULL DEFAULT FALSE; TRUE = ghi nhớ đăng nhập"
+        timestamptz created_at
+        timestamptz expires_at "NOT NULL; remember = false -> 1 ngày, true -> 30 ngày"
+        timestamptz revoked_at "NULL = còn hiệu lực; có giá trị = đã đăng xuất"
+    }
+
+    phone_otp {
+        bigint otp_id PK
+        varchar phone "NOT NULL, chuẩn hoá"
+        varchar code_hash "NOT NULL, hash của mã OTP"
+        int attempts "NOT NULL DEFAULT 0; quá ngưỡng -> huỷ mã"
+        timestamptz expires_at "NOT NULL, vd 5 phút"
+        timestamptz used_at "NULL = chưa dùng"
+        timestamptz created_at
+    }
+
+    region {
+        bigint region_id PK
+        varchar code UK
+        varchar name UK "tên tỉnh/thành hiện ở ô Điểm đi / Điểm đến"
+        boolean active "chỉ tỉnh active mới hiện cho khách"
+        int sort_order
+    }
+
+    station {
+        bigint station_id PK
+        varchar code UK
+        varchar name UK
+        bigint region_id FK "NOT NULL"
+        text address "hiện ở footer và ô chọn điểm đón/trả"
+        boolean active
+        int sort_order
+    }
+
+    direction {
+        bigint direction_id PK
+        bigint from_region_id FK "NOT NULL"
+        bigint to_region_id FK "NOT NULL, khác from_region_id"
+        boolean active
+    }
+
+    route {
+        bigint route_id PK
+        bigint direction_id FK "NOT NULL"
+        varchar label "tên tuyến hiện ở Tuyến phổ biến"
+        boolean active
+        int sort_order "thứ tự thẻ Tuyến phổ biến"
+    }
+
+    route_from_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "điểm đón chính, hiện icon 'Lên tại trạm'"
+    }
+
+    route_to_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "điểm trả"
+    }
+
+    route_pickup_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "điểm đón qua trung chuyển, hiện icon 'Có trung chuyển'"
+    }
+
+    trip {
+        bigint trip_id PK
+        date trip_date "NOT NULL; khách chọn ngày"
+        time departure_time "NOT NULL; giờ đi"
+        int duration_min "MỚI: thời lượng ước tính (phút); giờ đến = departure_time + duration_min"
+        bigint direction_id FK "NOT NULL"
+        bigint route_id FK "nullable"
+        bigint from_station_id FK "trạm đi"
+        bigint to_station_id FK "trạm đến"
+        varchar vehicle_type FK "NOT NULL, = vehicle_type.name"
+        varchar status "open | cancelled; khách chỉ thấy open"
+        boolean is_template "TRUE = phơi mẫu, khách KHÔNG thấy"
+    }
+
+    trip_pickup_station {
+        bigint trip_id PK, FK
+        bigint station_id PK, FK "điểm đón thêm của riêng chuyến này (trung chuyển)"
+    }
+
+    trip_seat {
+        bigint trip_seat_id PK
+        bigint trip_id FK "NOT NULL"
+        varchar seat_code "UNIQUE (trip_id, seat_code)"
+        varchar floor_type "down | up | extra | sub"
+        boolean is_hidden "ghế ẩn, không đếm vào số chỗ"
+        int price "bản chụp từ station_price lúc sinh ghế; đặt vé dùng giá này"
+        bigint ticket_id FK "nullable, pha Đặt vé; NULL = còn trống"
+    }
+
+    vehicle_type {
+        varchar name PK "tên loại xe scope line, khớp ERD_Gia.mmd"
+        int seats
+        varchar scope "line | shuttle; khách chỉ thấy line"
+        boolean featured_for_trip "NOT NULL DEFAULT FALSE; TRUE = hiện tên loại xe trên thẻ Tuyến phổ biến"
+    }
+
+    amenity {
+        bigint amenity_id PK
+        varchar name UK "vd: Wifi miễn phí, Nước uống, Chăn đắp, Sạc USB"
+        boolean active
+    }
+
+    vehicle_type_amenity {
+        varchar vehicle_type PK, FK "= vehicle_type.name"
+        bigint amenity_id PK, FK
+    }
+
+    station_price {
+        bigint from_station_id PK, FK
+        bigint to_station_id PK, FK
+        varchar vehicle_type PK, FK "= vehicle_type.name (scope line), khớp ERD_Gia.mmd"
+        int price "giá ghế đơn; hiển thị ở danh sách chuyến và 'Từ ... đ'"
+        int double_seat_price
+    }
+
+    ticket {
+        bigint ticket_id PK "chỉ giữ cột khách cần, đầy đủ ở ERD đặt vé (làm sau)"
+        bigint customer_id FK "nullable; chỉ gắn sau khi OTP"
+        varchar ticket_no UK "mã vé khách nhập khi Tra cứu vé"
+        varchar phone "SĐT hành khách chuẩn hoá, đi cùng ticket_no để tra cứu"
+        bigint trip_id FK
+        varchar status "hold | sold | cancelled | transferred"
+    }
+
+    recruitment_posts {
+        string id PK "rc_xxxx, sinh ở client"
+        varchar title "NOT NULL"
+        varchar category "office | driver"
+        varchar excerpt "mô tả ngắn trên thẻ"
+        text content "HTML chi tiết"
+        text image
+        date date "ngày đăng YYYY-MM-DD"
+        varchar status "active | hidden; khách chỉ thấy active"
+        boolean featured "TRUE = Tin nổi bật"
+    }
+
+    site_setting {
+        varchar setting_key PK "hotline | email | company_name | slogan"
+        varchar value "NOT NULL; hiện ở topbar và footer"
+        timestamptz updated_at
+    }

@@ -1,0 +1,354 @@
+erDiagram
+    %% KẾ TOÁN — DOANH THU THEO PHƠI ĐÃ ĐÓNG BĂNG + YÊU CẦU CHI / DUYỆT CHI + CÁC SỔ NGHIỆP VỤ (tạo 31/10/2026 từ code pages/admin/admin-accounting.js, auth/permissions.js, admin.js). TRẠNG THÁI: ĐÃ CHỐT NGÀY 31/10/2026 (chủ xác nhận sau rà soát cuối, đã áp các quyết định K1, K8, K9, K12, K13, K16; rà soát lần cuối cùng 31/10/2026: bỏ bảng nhật ký chung ở K14, vá thi hành quyền K15, partner_debt_payment 1-1 với phiếu chi, amount bigint, bổ sung ánh xạ migrate). Các [MẶC ĐỊNH] ở mục CÒN MỞ (O1 đến O9, O11, O12) được chấp nhận làm quyết định; muốn đổi thì sửa tại đó. Việc đồng bộ sang file khác: nhóm quyền kế toán ở so-do-er-nhan-su-v3.1 (4 lên 9 khóa, L14). Mọi chỗ ghi [MẶC ĐỊNH] là giả định của người vẽ, chủ xác nhận hoặc đổi ở mục CÒN MỞ. Bảng users / employees / station / vehicle / trip / trip_manifest / trip_closing ở đây chỉ là KHUNG rút gọn, bảng đầy đủ ở so-do-er-nhan-su-v3.1.mermaid, station-erd.mmd, phoi-xe-erd.mmd, ket-phoi-erd.mmd. Không có bảng nhật ký thao tác chung (so-do-er-nhat-ky-v3.1 v4.1 chỉ giữ nhật ký đăng nhập), xem K14.
+    %% BẢNG MỚI (10): revenue_approval, expense_group, expense_category, expense_request, expense_voucher, fuel_log, fixed_asset, partner_debt, partner_debt_payment, vehicle_compliance. KHÔNG CÓ BẢNG cho số liệu doanh thu: màn Doanh thu (THU) và Báo cáo là VIEW sống đọc trip_closing của phơi đã đóng băng (K1), không lưu lại số tiền vé lần nữa.
+    %% Code: admin-accounting.js (getVouchers, acctTripCollectionSummary, renderAccountingThuView, confirmThuApprovalSelected, saveExpenseRequestForm, approveExpenseRequest, rejectExpenseRequest, confirmDeleteExpenseRequests, saveAcctVoucherForm, deleteAcctVoucher, các hàm get/save của 10 khóa localStorage HN_ACCOUNTING_*), auth/permissions.js (nhóm quyền accounting), admin.js (ADMIN_VIEW_PERMS, adminRequire, adminCan).
+    %% .
+    %% BỐI CẢNH ĐÃ CHỐT Ở SƠ ĐỒ KHÁC (không vẽ lại): (a) PHƠI ĐÓNG BĂNG = KẾT PHƠI, tổng thực tế nằm ở trip_closing, khóa vĩnh viễn (ket-phoi-erd P1, P3, P5); (b) vé ĐẠI LÝ không tính doanh thu phơi, đại lý tự thu rồi nộp công nợ, hoa hồng là phần đại lý được giữ, KHÔNG phải một khoản thu của nhà xe (dai-ly-erd A3, A7, C1, C2, F5), công nợ đại lý nằm ở agent_debt (dai-ly-erd, khóa manage_agent_debt) nên sổ công nợ kế toán BỎ dòng Phải thu đại lý (dai-ly-erd C9); (c) quyền cấp theo LOẠI nhân viên qua employee_type_permissions, admin gốc luôn có đủ (phoi-xe-erd, permissions.js); (d) mọi bước ghi tiền đi qua hàm SECURITY DEFINER, client không INSERT / UPDATE thẳng, người thao tác lấy từ phiên đăng nhập.
+    %% .
+    %% HAI VIỆC CHÍNH CỦA SƠ ĐỒ NÀY: (1) DOANH THU chỉ thống kê tiền vé của những phơi ĐÃ ĐÓNG BĂNG, đọc từ trip_closing, kế toán có thể DUYỆT (đánh dấu đã đối soát) từng phơi: revenue_approval. (2) CHI chia hai lớp quyền rõ ràng: người NHẬP yêu cầu chi (create_expense_request) và người DUYỆT (approve_expense_request); duyệt xong hệ thống sinh đúng một phiếu chi (expense_voucher). Các sổ nghiệp vụ còn lại (nhiên liệu, tài sản, công nợ nhà cung cấp, đăng kiểm) giữ như code, tách quyền XEM / NHẬP (lương không thuộc sơ đồ này, K16).
+    %% .
+    %% QUY TẮC
+    %%   (K1) DOANH THU = TRIP_CLOSING CỦA PHƠI ĐÃ ĐÓNG BĂNG (theo yêu cầu của chủ 31/10/2026: chỉ thống kê tiền vé theo phơi đã đóng băng). Một phơi được tính vào màn Doanh thu và Báo cáo CHỈ khi trip_manifest.frozen_at IS NOT NULL; số lấy từ trip_closing (bất biến, ket-phoi-erd P5) nên không phụ thuộc vé còn sống. Cột hiển thị: Tổng tiền = trip_closing.total_amount; Tiền mặt = cash_amount; Chuyển khoản = transfer_amount; Chưa thu = unpaid_amount (vé giữ chỗ, chỉ hiển thị, ket-phoi-erd O5). Hai nhãn nguồn thu cũ 'Vé lẻ' (tiền mặt) và 'Vé đặt trước' (chuyển khoản) nay chính là cash_amount và transfer_amount; nhãn 'Hoa hồng đại lý' BỎ khỏi doanh thu (dai-ly-erd A7). Vé đại lý chỉ hiện ở agent_ticket_count, agent_amount như thông tin, không cộng vào Tổng tiền. [CHỦ CHỐT 31/10/2026] 'Doanh thu' đưa vào báo cáo lãi / lỗ (K13) là TIỀN THỰC THU = cash_amount + transfer_amount; total_amount (gồm vé giữ chỗ) và unpaid_amount chỉ hiển thị trên màn Doanh thu. Màn Doanh thu VẪN chỉ gồm tiền vé của phơi; dòng 'Đại lý đã nộp' chỉ có ở báo cáo lãi / lỗ (K13). Tiền cọc của vé giữ chỗ nằm sẵn trong cash_amount / transfer_amount (ket-phoi-erd) nên tính là thực thu. Ngày của phơi = COALESCE(trip_manifest.trip_date, trip.trip_date) (cùng dai-ly-erd A5); lọc theo khu vực / trạm dùng trip.from_station_id, trip.to_station_id (như code lọc fromStation, toStation) hoặc trip_closing_station.station_id (trạm bán). cash_amount và transfer_amount có thể lệch paid_amount hoặc ÂM ở phơi có chuyển vé liên phơi (ket-phoi-erd P3), màn hiển thị đúng số ghi. Tab 'Theo hướng' (code nhóm theo chuỗi tuyến v.route) đổi nhóm theo trip.direction_id, bỏ cột hoa hồng. Chi tiết hành khách của một phơi (modal) đọc từ ticket của phơi, đã bị khóa ghi sau đóng băng nên không đổi.
+    %%   (K2) PHƠI CHƯA ĐÓNG BĂNG KHÔNG VÀO SỐ: màn Doanh thu hiện dải nhắc 'N phơi đã khởi hành chưa đóng băng, chưa tính' (cùng nguồn báo cáo ket-phoi-erd P9, trip_freeze_remind_hours) kèm mã phơi, không cộng vào tổng. Hệ quả: số doanh thu của một ngày / tháng có thể TĂNG về sau khi phơi của ngày đó được đóng băng muộn; báo cáo kỳ ghi rõ 'đến thời điểm xem'. Phơi chưa khởi hành, phơi hủy, phơi mẫu (is_template) không có trip_closing nên tự nhiên không vào.
+    %%   (K3) DUYỆT DOANH THU (revenue_approval, thay hn_accounting_thu_approved_v1 vốn chỉ lưu một mảng mã phơi): người có khóa approve_revenue tick một hoặc nhiều phơi rồi bấm Xác nhận. Mỗi phơi một dòng, UNIQUE (trip_id), khóa ngoại sang trip_closing nên CHỈ duyệt được phơi đã đóng băng. Duyệt chỉ là ĐÁNH DẤU ĐÃ ĐỐI SOÁT, không đổi số (đúng comment code 'chỉ đánh dấu đã kiểm tra'). Ghi người duyệt + giờ (code cũ không ghi). Bất biến, không sửa, không xóa (trigger). Nhiều phơi một lần = MỖI PHƠI MỘT giao dịch riêng, báo kết quả từng phơi, phơi đã duyệt rồi thì bỏ qua (cùng cách duyệt hàng loạt ở K7). Ai đóng băng phơi (trip_closing.closed_by) có duyệt được phơi đó không: [MẶC ĐỊNH] ĐƯỢC, không chặn (kế toán thường cũng là người đóng băng); xem O3.
+    %%   (K4) NGƯỜI NHẬP YÊU CẦU CHI (khóa create_expense_request, MỚI): người nhập là NGƯỜI ĐẠI DIỆN đứng tên xin chi cho công ty / bộ phận, khoản chi là CHI CỦA CÔNG TY chứ không phải chi cho cá nhân người nhập; chỉ làm trên màn 'Tạo yêu cầu chi' (viewAccountingExpenseRequests). Tạo yêu cầu mới (status PENDING); SỬA và HỦY yêu cầu CỦA CHÍNH MÌNH khi còn PENDING (code lọc createdBy = username, khớp requester_user_id). Không xem được yêu cầu của người khác, không duyệt, không thấy sổ phiếu chi (đúng comment code: trang này KHÔNG có nút Duyệt / Từ chối). Người nhập chọn trạm xe (station_id) của khoản chi trong TRẠM XEM ĐƯỢC của mình (so-do-er-nhan-su-v3.1, mục PHẠM VI DỮ LIỆU), mặc định trạm chính; loại nhân viên is_self (tài xế, phụ xe) chỉ chọn trong trạm gán lẻ, chưa có trạm thì chưa gửi được, HR gán trạm trước [MẶC ĐỊNH]. Bắt buộc: hạng mục (category_id), số tiền > 0, người nhận (payee), lý do (reason); biển số (vehicle_id) tùy chọn. Mã yêu cầu (request_code, dạng YCC-xxxx) do server cấp bằng sequence, bỏ ô nhập tay erId của code. Yêu cầu bị TỪ CHỐI không sửa lại được (code chỉ cho sửa khi 'Chờ duyệt'): muốn gửi lại thì tạo yêu cầu mới.
+    %%   (K5) NGƯỜI DUYỆT (khóa approve_expense_request, MỚI): làm trên trang Chi phí, khối 'Yêu cầu chi chờ duyệt'. Xem yêu cầu của MỌI người nhập trong phạm vi trạm của mình (K9), lọc theo trạng thái / ngày / trạm / hạng mục như code. Hành động: DUYỆT (một hoặc nhiều yêu cầu, thanh Duyệt ở đáy), TỪ CHỐI (bắt buộc reject_reason), HỦY yêu cầu của người khác (bắt buộc cancel_reason, chỉ khi PENDING; thay nút 'Xóa yêu cầu' của code). KHÔNG sửa được nội dung yêu cầu (số tiền, hạng mục...): thấy sai thì từ chối kèm lý do, người nhập tạo lại. NGƯỜI DUYỆT KHÁC NGƯỜI NHẬP: ràng buộc decided_by khác requester_user_id làm bằng TRIGGER (không dùng CHECK vì dòng migrate được miễn, nhận biết bằng cột expense_request.is_legacy, xem ÁNH XẠ), kể cả admin gốc [MẶC ĐỊNH, tách nhiệm vụ; admin gốc muốn chi cho mình thì lập phiếu chi trực tiếp (K8) vì có đủ quyền, nên không bị kẹt]. Người duyệt không cần có khóa create_expense_request và ngược lại: hai khóa độc lập, cấp cho hai nhóm loại nhân viên khác nhau.
+    %%   (K6) VÒNG ĐỜI YÊU CẦU (expense_request.status): PENDING -> APPROVED (sinh phiếu chi, K7) | REJECTED (lý do) | CANCELLED (lý do, do chính người nhập hoặc người duyệt). APPROVED, REJECTED, CANCELLED là trạng thái CUỐI, không quay lại (code: yêu cầu đã duyệt không xóa được, mở modal xóa lọc bỏ 'Đã duyệt' và 'Đã hủy'). Mỗi lần người nhập sửa khi PENDING tăng revision; hàm duyệt nhận revision người duyệt ĐANG XEM, lệch thì từ chối thao tác và yêu cầu tải lại, để không duyệt nhầm bản vừa bị sửa. Ràng buộc theo status: PENDING thì decided_*, cancelled_*, reject_reason đều NULL; APPROVED thì decided_by, decided_at NOT NULL và có đúng một expense_voucher.request_id trỏ về; REJECTED thì decided_by, decided_at, reject_reason NOT NULL; CANCELLED thì cancelled_by, cancelled_at, cancel_reason NOT NULL.
+    %%   (K7) DUYỆT = MỘT GIAO DỊCH SINH PHIẾU CHI: fn_approve_expense_request (SECURITY DEFINER) khóa dòng yêu cầu FOR UPDATE, kiểm khóa approve_expense_request, trạm trong phạm vi, status = PENDING, revision khớp, người duyệt <> người nhập; rồi INSERT expense_voucher (source = REQUEST, request_id, sao chép category_id, vehicle_id, payee, amount; voucher_date = ngày duyệt; payment_method do người duyệt chọn, mặc định 'Tiền mặt' như code; created_by = người duyệt; station_id = station_id của yêu cầu) và UPDATE yêu cầu thành APPROVED. Liên kết là expense_voucher.request_id UNIQUE WHERE NOT NULL, thay cho cột approvedVoucherId nằm trên yêu cầu (tránh vòng khóa ngoại). Duyệt hàng loạt = mỗi yêu cầu MỘT giao dịch riêng, kết quả 'x thành công, y bỏ qua' kèm lý do từng dòng (code cũ vừa duyệt vừa báo 'Đã duyệt N' bất kể có bỏ qua).
+    %%   (K8) PHIẾU CHI TRỰC TIẾP (khóa manage_chi_ledger, CÓ SẴN): kế toán lập phiếu chi không qua yêu cầu (nút 'Thêm phiếu chi' ở trang Chi phí, saveAcctVoucherForm): expense_voucher.source = DIRECT, request_id NULL, created_by = người lập. [MẶC ĐỊNH] không cần duyệt thêm vì đúng hành vi code và người có khóa này là kế toán; nếu chủ muốn phiếu trực tiếp trên một ngưỡng tiền cũng phải có người khác duyệt thì thêm bảng hạn mức, xem O2. HỦY PHIẾU (thay deleteAcctVoucher đang XÓA CỨNG khỏi mảng): đặt status = VOID, bắt buộc void_reason, void_by, void_at; không xóa dòng. Phiếu sinh từ yêu cầu bị hủy thì yêu cầu GIỮ APPROVED (không trở về PENDING) và phiếu VOID vẫn còn liên kết, muốn chi lại thì lập yêu cầu mới [MẶC ĐỊNH]. Báo cáo chỉ cộng phiếu PAID. [CHỦ CHỐT 31/10/2026] Phiếu chi KHÔNG SỬA sau khi lập (cả DIRECT lẫn REQUEST): nhập sai thì VOID rồi lập phiếu mới. [CHỦ CHỐT 31/10/2026] Phiếu đang gắn với một dòng partner_debt_payment CHƯA hủy KHÔNG VOID được (trigger chặn): muốn VOID thì hủy dòng thanh toán trước (K12); hủy dòng thanh toán không tự VOID phiếu. Người lập phiếu DIRECT được CHỌN trạm (mặc định trạm chính của mình, chỉ trong trạm xem được, K9).
+    %%   (K9) PHẠM VI TRẠM: yêu cầu và phiếu chi mang station_id. Người duyệt / người xem sổ chi chỉ thấy bản ghi có station_id thuộc TRẠM XEM ĐƯỢC của mình (trạm gán lẻ HỢP trạm của khu vực được gán, theo so-do-er-nhan-su-v3.1, mục PHẠM VI DỮ LIỆU), trừ người có khóa view_all_stations (CÓ SẴN trong nhóm Nhân sự & hệ thống) và admin gốc thấy mọi trạm. Người nhập yêu cầu chỉ thấy yêu cầu của chính mình, không phụ thuộc trạm. [MẶC ĐỊNH] vì code hiện KHÔNG lọc theo trạm người dùng, chỉ có bộ lọc 'Trạm xe' trên màn hình. [CHỦ CHỐT 31/10/2026] CÙNG QUY TẮC ÁP CHO DOANH THU: người có approve_revenue / manage_thu_ledger / view_revenue_overview chỉ thấy và duyệt phơi có trip.from_station_id HOẶC trip.to_station_id thuộc trạm xem được của mình (cùng kiểu lọc origin / dest của hàng hóa ở nhân sự-v3.1; phơi đi qua hai trạm hiện ở cả hai); view_all_stations và admin gốc thấy mọi trạm; hàm duyệt doanh thu của DB kiểm lại phạm vi này. Mọi hàm ghi (tạo yêu cầu, duyệt, lập phiếu chi) gọi acting_context(user_id, station_id) như quy ước ghi nhận thao tác của nhân sự-v3.1: station_id phải nằm trong trạm xem được của người thao tác.
+    %%   (K10) DANH MỤC CHI (expense_group, expense_category; khóa manage_chi_categories, MỚI): hai cấp Nhóm -> Hạng mục (code lưu nhóm ở HN_ACCOUNTING_CHI_GROUPS_KEY riêng để tạo được nhóm rỗng, hạng mục lưu tên nhóm dạng chuỗi). ĐỔI: hạng mục có group_id khóa ngoại; yêu cầu và phiếu chi trỏ category_id thay vì chép chuỗi mainGroup + category, nên đổi tên nhóm / hạng mục không làm vỡ lịch sử. KHÔNG XÓA cứng khi đã có yêu cầu hoặc phiếu dùng: đặt is_active = FALSE (không hiện ở ô chọn khi tạo mới, vẫn hiện ở bộ lọc và lịch sử). Hạng mục mặc định seed theo code (3 nhóm, 10 hạng mục: nhiên liệu, bến bãi và BOT, bảo trì sửa chữa xe, lốp ắc quy dầu nhớt, rửa xe, bảo hiểm xe, đăng kiểm phù hiệu logo, thuê văn phòng bến bãi, phạt vi phạm giao thông, lãi vay ngân hàng; hai hạng mục lương của code 'Lương & Phụ cấp chuyến' và 'Lương nhân viên văn phòng' BỎ khỏi seed vì lương làm ở phần mềm khác, xem K16).
+    %%   (K11) ĐÃ BỎ (chủ chốt 31/10/2026): không gắn phiếu phạt vào cá nhân và không trừ lương, vì lương làm ở phần mềm khác và chi ở đây là chi của công ty (K16). Phiếu chi hạng mục 'Phạt vi phạm giao thông' là một khoản chi bình thường của công ty. Số K11 giữ lại để không đánh số lại.
+    %%   (K12) CÁC SỔ NGHIỆP VỤ (các tab 'Các sổ & bảng nghiệp vụ', BỎ tab Bảng lương, K16): xem = view_ledgers (CÓ SẴN); NHẬP = manage_ledgers (MỚI) cho nhật ký nhiên liệu (fuel_log), khai báo tài sản (fixed_asset), khoản công nợ nhà cung cấp và tiền thanh toán (partner_debt, partner_debt_payment), đăng kiểm / bảo hiểm / phù hiệu (vehicle_compliance). Các sổ này chỉ có lớp XEM và NHẬP, không có bước duyệt. Các giá trị suy ra KHÔNG nhập tay và không lưu riêng (code đang lưu): chi phí nhiên liệu thực tế L/100km = fuel_liters / distance_km x 100 và cảnh báo khi vượt standard_l_per_100km (view v_fuel_log); khấu hao tháng = original_value / useful_months, số tháng đã dùng, hao mòn lũy kế, giá trị còn lại (view v_fixed_asset, tính theo in_service_date, không vượt nguyên giá); đã trả / còn nợ của công nợ = tổng partner_debt_payment CHƯA hủy (view v_partner_debt); dòng thanh toán nhập nhầm thì HỦY DÒNG (voided_at, voided_by, void_reason bắt buộc; cần manage_ledgers), không xóa, giống agent_debt_payment (dai-ly-erd A7); hủy dòng làm tổng đã trả đổi thì status OPEN / SETTLED đổi theo (trigger); khoản nợ nhập sai thì chuyển CANCELLED, chỉ khi chưa có dòng thanh toán chưa hủy; trạng thái đăng kiểm Safe / Warning / Expired suy từ hạn gần nhất so với hôm nay và số ngày báo trước (vehicle_compliance_warn_days, app_settings, [MẶC ĐỊNH] 30 ngày vì seed ghi 'còn 5-7 ngày' là Warning). Sổ quỹ tiền mặt / ngân hàng: code chỉ có HAI SỐ CỐ ĐỊNH gõ trong HTML (148.500.000 và 820.000.000), CHƯA có dữ liệu thật nên CHƯA VẼ bảng, xem O5.
+    %%   (K13) BÁO CÁO ĐỊNH KỲ (ngày / tuần / tháng / quý / năm; khóa view_revenue_overview, CÓ SẴN): view đọc, không bảng. THU gồm HAI DÒNG [CHỦ CHỐT 31/10/2026]: (a) 'Thu vé phơi' = TIỀN THỰC THU (cash_amount + transfer_amount) của trip_closing của phơi đã đóng băng theo ngày phơi (K1), trong phạm vi trạm (K9); (b) 'Đại lý đã nộp' = SUM(agent_debt_payment.amount) của các dòng CHƯA hủy (voided_at IS NULL) theo ngày paid_at (dai-ly-erd A7), đây đã là số đại lý nộp SAU khi giữ hoa hồng nên không trừ hoa hồng lần nữa và không cộng lại doanh thu vé đại lý; khoản nợ đại lý chưa nộp chưa vào THU (tính theo tiền thực nhận); công nợ đại lý không gắn trạm nên dòng (b) CHỈ hiện cho người có view_all_stations và admin gốc, người có phạm vi trạm thấy báo cáo ghi 'chưa gồm tiền đại lý nộp' [MẶC ĐỊNH, O12]. CHI gồm HAI DÒNG [CHỦ CHỐT 31/10/2026]: (a) expense_voucher PAID theo voucher_date; (b) 'Chi từ tiền ứng' = advance_amount - returned_amount của trip_advance_return (ket-phoi-erd P4: phần tài xế đã tiêu, công ty chịu) theo ngày phơi COALESCE(trip_manifest.trip_date, trip.trip_date), trong phạm vi trạm (K9), tính SỐNG theo returned_amount hiện hành (ket-phoi-erd phải có CHECK returned_amount <= advance_amount để không ra số âm); phơi có tiền ứng mà chưa có dòng trip_advance_return thì chưa tính và báo cáo ghi 'N phơi chưa nhận lại tiền ứng' (cùng ket-phoi-erd O1); tiền ứng thiếu thường là tiền xăng dầu nên kế toán KHÔNG lập phiếu chi cho đúng khoản này (hệ thống không chặn được, là quy ước nhập liệu); lãi / lỗ = THU - CHI (lương làm ở phần mềm khác, không có trong báo cáo này, K16). Phiếu chi gắn vehicle_id cho phép chia theo đầu xe. Các dòng chi của P&L (nhiên liệu, bến bãi, bảo trì, cố định...) lấy từ nhóm / hạng mục của phiếu chi. nhật ký nhiên liệu (fuel_log) là sổ theo dõi, KHÔNG cộng vào CHI để khỏi cộng đôi với phiếu chi; khấu hao tài sản (v_fixed_asset) hiện thành dòng riêng, không cộng vào CHI; thuế TNDN không tính trong hệ thống [MẶC ĐỊNH, O9]. Số THU luôn kèm câu 'chưa tính N phơi chưa đóng băng' (K2). Hoa hồng đại lý KHÔNG phải một khoản thu hay chi riêng: đại lý chỉ nộp phần sau khi giữ hoa hồng nên hoa hồng đã nằm ngầm trong số nộp (dai-ly-erd A7). NHÃN UI: màn Doanh thu ghi 'Tổng tiền vé' (total_amount), báo cáo lãi / lỗ ghi 'Thực thu' (cash + transfer), hai số khác nhau do vé giữ chỗ; báo cáo chia theo trạm có thể cộng dồn lớn hơn tổng chung vì phơi đi qua hai trạm hiện ở cả hai (K9), nên ghi chú trên báo cáo.
+    %%   (K14) MODULE KẾ TOÁN KHÔNG GHI activity_logs (chủ chốt 31/10/2026): đây là lựa chọn RIÊNG của module Kế toán, KHÔNG phải bỏ activity_logs toàn hệ thống. activity_logs vẫn được giữ cho thao tác nghiệp vụ của các module khác (vd ERD_DaiLy A4); nhật ký ĐĂNG NHẬP là cơ chế khác hẳn (user_sessions + auth_events, ERD_NhatKyHoatDong v4.2). Người và giờ của mọi bước DUYỆT / TỪ CHỐI / HỦY / VOID / DUYỆT DOANH THU lưu ngay trên dòng (decided_*, cancelled_*, void_*, approved_*, created_by, updated_by). Hệ quả đã chấp nhận: không có lịch sử nội dung khi người nhập sửa yêu cầu lúc PENDING (chỉ còn bản cuối và revision) và khi đổi tên nhóm / hạng mục chi.
+    %%   (K15) THI HÀNH QUYỀN (bám cơ chế sẵn có của dự án, không chế mới): (a) khai báo ADMIN_VIEW_PERMS (admin.js): viewAccountingExpenseRequests -> [create_expense_request]; viewAccountingThu -> [manage_thu_ledger, approve_revenue]; viewAccountingChi -> [manage_chi_ledger, approve_expense_request, manage_chi_categories]; viewAccountingReports -> [view_revenue_overview]; viewAccountingLedgers -> [view_ledgers, manage_ledgers] để sidebar ẩn mục và switchAdminView chặn; (b) adminRequire(key) ở đầu từng hàm ghi: saveExpenseRequestForm / confirmDeleteExpenseRequests (bản của mình) -> create_expense_request; approveExpenseRequest, approveSelectedExpenseRequests, rejectExpenseRequest, hủy yêu cầu của người khác -> approve_expense_request; saveAcctVoucherForm, confirmDeleteVoucher -> manage_chi_ledger; confirmThuApprovalSelected -> approve_revenue; hàm quản lý nhóm / hạng mục -> manage_chi_categories; hàm lưu nhật ký đổ dầu, tài sản, công nợ, đăng kiểm -> manage_ledgers; (c) trang Chi phí gộp nhiều khối nên phải ẩn / hiện THEO TỪNG KHÓA ngay trong trang: khối 'Yêu cầu chi chờ duyệt' cần approve_expense_request; bảng và nút phiếu chi cần manage_chi_ledger; khối quản lý nhóm / hạng mục cần manage_chi_categories; nút '+ Tạo yêu cầu chi mới' trên trang này cần create_expense_request (người chỉ duyệt không có nút này); (d) kiểm LẠI ở hàm SECURITY DEFINER của DB, không chỉ ẩn nút (cùng nguyên tắc dai-ly-erd A8, A11). Cấp quyền ở màn Loại nhân viên (employee_type_permissions), KHÔNG seed quyền mặc định; quyền KHÔNG phụ thuộc cờ HN_ENFORCE_TICKET_PERMS (cờ này chỉ cho khóa thao tác vé).
+    %%   (K16) LƯƠNG VÀ CHI CÁ NHÂN KHÔNG THUỘC SƠ ĐỒ NÀY (chủ chốt 31/10/2026): lương làm ở phần mềm khác nên sơ đồ này KHÔNG có bảng lương, khóa duyệt lương, dòng LƯƠNG trong báo cáo hay khoản trừ lương. Chi ở đây là CHI CỦA CÔNG TY: người nhập yêu cầu chỉ là người ĐẠI DIỆN đứng tên xin chi cho công ty / bộ phận, phiếu chi không gắn vào cá nhân nào (bỏ charged_employee_id và is_fine). Hai hạng mục lương của code bỏ khỏi seed danh mục chi (K10); trang kế toán bỏ tab Bảng lương và hàm getPayroll, dữ liệu hn_accounting_payroll_v1 KHÔNG migrate (để nguyên trong trình duyệt, chủ tự đưa sang phần mềm lương nếu cần); phiếu chi cũ thuộc hạng mục lương giữ nguyên làm lịch sử, hạng mục tương ứng tạo với is_active = FALSE. Nhóm và hạng mục chi do người dùng tự cài đặt lưu ở expense_group và expense_category (K10).
+    %% .
+    %% BẢNG KHÓA QUYỀN NHÓM 'Kế toán' (permission_groups.key = accounting; nhãn là ĐỀ XUẤT). Cột lớp: NHẬP = tạo / sửa dữ liệu, DUYỆT = quyết định cuối làm số có hiệu lực, XEM = chỉ đọc.
+    %%     view_revenue_overview  | CÓ SẴN | XEM   | Xem báo cáo tổng quan doanh thu và báo cáo định kỳ (K13)
+    %%     manage_thu_ledger      | CÓ SẴN, ĐỔI NHÃN | XEM | nhãn hiện 'Ghi/xem sổ thu' đổi thành 'Xem sổ doanh thu theo phơi đã đóng băng' vì doanh thu không còn nhập tay (K1, O1)
+    %%     approve_revenue        | MỚI    | DUYỆT | Duyệt doanh thu phơi đã đóng băng (K3)
+    %%     create_expense_request | MỚI    | NHẬP  | Tạo / sửa / hủy yêu cầu chi CỦA MÌNH (K4)
+    %%     approve_expense_request| MỚI    | DUYỆT | Duyệt / từ chối / hủy yêu cầu chi của người khác, sinh phiếu chi (K5, K7)
+    %%     manage_chi_ledger      | CÓ SẴN, ĐỔI NHÃN | NHẬP | 'Xem sổ chi, lập và hủy phiếu chi trực tiếp' (K8)
+    %%     manage_chi_categories  | MỚI    | NHẬP  | Quản lý nhóm và hạng mục chi (K10)
+    %%     view_ledgers           | CÓ SẴN | XEM   | Xem các sổ và bảng nghiệp vụ (K12)
+    %%     manage_ledgers         | MỚI    | NHẬP  | Nhập nhật ký nhiên liệu, tài sản, công nợ nhà cung cấp, đăng kiểm (K12)
+    %%   GỢI Ý GÁN (không seed): loại 'nhân viên thường / phụ xe / thu ngân' -> create_expense_request; loại 'kế toán viên' -> manage_thu_ledger, manage_chi_ledger, view_ledgers, manage_ledgers, view_revenue_overview; loại 'kế toán trưởng / quản lý' -> approve_expense_request, approve_revenue (+ view_all_stations nếu duyệt nhiều trạm). Quy tắc K5 khiến một người có cả hai khóa nhập và duyệt vẫn không tự duyệt được yêu cầu của mình. LƯU Ý: manage_chi_ledger cho lập phiếu chi trực tiếp không qua duyệt (K8, O2) nên người có khóa này đi đường tắt qua lớp nhập / duyệt; chỉ cấp cho kế toán.
+    %% .
+    %% CODE ĐANG LỆCH ERD NÀY (phải sửa theo khi làm):
+    %%   (L1) admin-accounting.js KHÔNG có một lệnh kiểm quyền nào (không adminRequire, không Auth.hasPermission), và ADMIN_VIEW_PERMS (admin.js) chỉ liệt kê 4 view khác, không có view kế toán: ai vào được trang Admin đều thấy và làm hết. Bốn khóa accounting đã khai báo (view_revenue_overview, manage_thu_ledger, manage_chi_ledger, view_ledgers) 'mới chỉ khai báo + gán' (comment permissions.js). Phải thêm 5 khóa mới, ADMIN_VIEW_PERMS và adminRequire theo K15.
+    %%   (L2) Auth.canEnterAdmin() = admin gốc HOẶC loại nhân viên có quyền bảo vệ (manage_hr / manage_accounts, isHrRoleKey). Người chỉ có create_expense_request (nhân viên thường) KHÔNG vào được trang Admin nên không mở được 'Tạo yêu cầu chi'. Cần mở rộng canEnterAdmin: admin gốc, HOẶC loại có manage_hr / manage_accounts, HOẶC loại có ít nhất một khóa trong ADMIN_VIEW_PERMS; nếu chủ muốn nhân viên thường gửi yêu cầu chi từ trang Phòng vé thì phải thêm lối vào ở ticketstaff (O4).
+    %%   (L3) getVouchers() tự SINH phiếu THU (PHOI-xxx-LE, -ON, -HH) cho MỌI phơi có vé trong seat bank, hoàn toàn không lọc đóng băng, tính từ vé sống bằng acctTripCollectionSummary (kể cả hoa hồng đại lý, mà dai-ly-erd F8 và dat-ve-erd F29 đã nói phải đổi). PHẢI đổi: chỉ phơi frozen_at NOT NULL, đọc trip_closing, bỏ dòng hoa hồng (K1, K2).
+    %%   (L4) Phiếu thu nhập tay (openAddVoucherModal('THU') -> saveAcctVoucherForm) và THU seed (THU-001..004) sẽ BỎ: doanh thu chỉ từ phơi đã đóng băng, giữ nhập tay sẽ cộng đôi hoặc cho nhập tiền vé ngoài hệ thống (O1). Bảng expense_voucher chỉ có CHI.
+    %%   (L5) approveExpenseRequest / rejectExpenseRequest không ghi NGƯỜI duyệt, NGƯỜI từ chối, GIỜ duyệt; confirmDeleteExpenseRequests không ghi người hủy. Thêm decided_by, decided_at, cancelled_by, cancelled_at (K6).
+    %%   (L6) Phiếu chi sinh từ yêu cầu: driver = tên người yêu cầu (sai nghĩa, vì cột driver là tài xế), paymentMethod luôn 'Tiền mặt', date = hôm nay, id = 'CHI-' + số ngẫu nhiên 4 chữ số (có thể TRÙNG). Đổi: payment_method do người duyệt chọn, mã bằng sequence, không còn cột driver ở phiếu chi từ yêu cầu (K7).
+    %%   (L7) deleteAcctVoucher / confirmDeleteVoucher XÓA CỨNG phiếu khỏi mảng dù đã bắt lý do (lý do không lưu đi đâu). Đổi thành VOID (K8).
+    %%   (L8) getFuelLogs, getInspections (getPayroll bỏ cùng tab lương, K16) tự CHÈN dòng giả (60 lít, 300 km, hạn đăng kiểm cố định...) cho mỗi xe chưa có dòng khi ĐỌC; phải bỏ, dữ liệu chỉ do người có manage_ledgers nhập (K12).
+    %%   (L9) Nhiều giá trị suy ra đang được LƯU (monthlyDep, accumulatedDep, remainingValue, actualConsumptionL, status Warning / Safe / Expired, remainAmount): bỏ, tính bằng view (K12). Đối tác công nợ lưu bằng TÊN chuỗi (đã nêu ở dai-ly-erd F7 cho đại lý); với nhà cung cấp giữ partner_name chuỗi, xem O6.
+    %%   (L10) renderAccountingReportsView và renderAccountingLedgersView có code nhưng KHÔNG có mục trong sidebar admin.html, không có trong VIEW_RENDERERS và ADMIN_BREADCRUMB_MAP (admin.js chỉ nối viewAccountingExpenseRequests / Thu / Chi): hai màn này hiện không mở được từ giao diện. Phải nối menu + section trước khi thi hành quyền view_revenue_overview, view_ledgers.
+    %%   (L11) Duyệt doanh thu chỉ lưu mã phơi (tripCode, chuỗi) vào mảng, không có người / giờ, và cho duyệt phơi chưa đóng băng (K3).
+    %%   (L12) Báo cáo định kỳ (renderPeriodReportContent) phần lớn là SỐ GÕ CỨNG trong HTML (P&L tháng 850 / 620 / 45 triệu, so sánh quý, báo cáo năm kể cả 'Khấu hao 680 triệu' và 'Thuế TNDN 20%'); chỉ bảng 'Sổ thu chi từng chuyến' (ngày) và 'Tổng hợp theo tuyến và đầu xe' (tuần) tính từ dữ liệu, và vẫn cộng hoa hồng đại lý. K13 là THIẾT KẾ ĐÍCH (tính từ trip_closing và expense_voucher), chưa có trong code.
+    %%   (L13) Hai chỗ code khác ERD, chủ ý đổi cho gọn: (a) form sửa yêu cầu cho sửa ô ngày giờ (req.date), ERD không cho sửa requested_at; (b) yêu cầu 'Từ chối' vẫn bị 'Xóa yêu cầu' thành 'Đã hủy' trong code (chỉ 'Đã duyệt' và 'Đã hủy' bị chặn), ERD coi REJECTED là trạng thái cuối, không chuyển sang CANCELLED.
+    %%   (L14) Danh mục quyền ở so-do-er-nhan-su-v3.1 (nhóm accounting chỉ có 4 khóa, tổng 33 khóa) và dữ liệu khởi tạo permissions phải thêm 5 khóa mới (thành 38 khóa) và đổi nhãn manage_thu_ledger, manage_chi_ledger theo bảng khóa quyền ở trên; cập nhật khi làm.
+    %% .
+    %% ÁNH XẠ CODE -> DB
+    %%   hn_accounting_vouchers_v1: type = CHI -> expense_voucher (id 'CHI-xxx' -> voucher_code, nếu trùng do số ngẫu nhiên (L6) thì dòng sau cấp mã mới bằng sequence và ghi mã cũ vào note; mainGroup + category (chuỗi) -> category_id; plate -> vehicle_id, '—' = NULL; driver (chuỗi, tên tài xế) bỏ vì chi là của công ty (K16); payee; amount; date -> voucher_date; paymentMethod; status 'Đã chi' -> PAID; note). Phiếu có expense_request.approvedVoucherId trùng id -> source = REQUEST, request_id; còn lại source = DIRECT, created_by = admin gốc (code cũ không lưu người lập). station_id: phiếu REQUEST = trạm của yêu cầu, phiếu DIRECT = trạm hệ thống Admin; created_by của phiếu REQUEST cũ = admin gốc; mọi created_by / updated_by NOT NULL của fuel_log, fixed_asset, partner_debt, partner_debt_payment, vehicle_compliance = admin gốc. type = THU (kể cả seed THU-001..004 và mọi dòng PHOI-xxx do getVouchers sinh): KHÔNG migrate, doanh thu nay đọc từ trip_closing (K1, L3, L4).
+    %%   hn_accounting_expense_requests_v1 -> expense_request: id -> request_code; date (datetime-local) -> requested_at; createdBy (username) -> requester_user_id (yêu cầu seed không có createdBy thì map theo tên requester, không map được -> admin gốc); requester (tên hiển thị) bỏ vì suy từ users; station (tên trạm) -> station_id theo tên (thiếu -> trạm hệ thống Admin); mainGroup + category -> category_id; plate -> vehicle_id; payee; amount; reason; status 'Chờ duyệt' / 'Đã duyệt' / 'Từ chối' / 'Đã hủy' -> PENDING / APPROVED / REJECTED / CANCELLED; rejectReason -> reject_reason; cancelReason, cancelDate -> cancel_reason, cancelled_at; approvedVoucherId -> expense_voucher.request_id. Code cũ KHÔNG lưu người duyệt / từ chối / hủy và giờ duyệt: migrate chỉ đặt theo đúng trạng thái của dòng: APPROVED / REJECTED thì decided_by = admin gốc, decided_at = thời điểm migrate; CANCELLED thì cancelled_by = admin gốc, cancelled_at = cancelDate của code (thiếu thì thời điểm migrate), cancel_reason thiếu thì ghi 'Không rõ (dữ liệu cũ)'; PENDING thì để NULL hết; mọi dòng migrate đặt is_legacy = TRUE; revision = 1. Ràng buộc người duyệt khác người nhập là TRIGGER bỏ qua dòng is_legacy = TRUE, vì yêu cầu không map được người nhập đã đặt là admin gốc, trùng người duyệt.
+    %%   hn_accounting_thu_approved_v1 (mảng mã phơi) -> revenue_approval: mã phơi -> trip_id; chỉ giữ phơi đã có trip_closing; phơi chưa đóng băng bỏ và liệt kê cho kế toán; approved_by = admin gốc, approved_at = thời điểm migrate.
+    %%   hn_accounting_chi_groups_v1, hn_accounting_chi_categories_v1 -> expense_group, expense_category (id CATG-xx / CATC-xx -> bảng map; group (chuỗi) -> group_id; nhóm chỉ xuất hiện trong hạng mục mà chưa có trong groups thì tạo nhóm).
+    %%   hn_accounting_fuel_logs_v1 -> fuel_log (plate -> vehicle_id; driver (chuỗi) -> driver_employee_id nếu khớp; tripCode (chuỗi) -> trip_id nếu khớp, nếu không NULL và giữ trip_code_text; startKm, endKm, distanceKm, fuelLiters, avgStandardL -> standard_l_per_100km, fuelCost; actualConsumptionL, status BỎ vì suy ra). Dòng do getFuelLogs chèn giả (note 'Nhật ký nạp dầu theo phương tiện') không được lưu nên không có gì để migrate.
+    %%   hn_accounting_fixed_assets_v1 -> fixed_asset (code, name, category, origValue -> original_value, useMonths -> useful_months; usedMonths -> in_service_date = tháng migrate trừ usedMonths; monthlyDep, accumulatedDep, remainingValue BỎ; status).
+    %%   hn_accounting_debts_v1 -> partner_debt (type 'Phải thu' / 'Phải trả' -> direction RECEIVABLE / PAYABLE; partner -> partner_name; category; totalAmount -> total_amount; dueDate -> due_date; note); paidAmount > 0 -> MỘT dòng partner_debt_payment gộp (paid_at = thời điểm migrate, ghi chú 'số dư chuyển từ bản cũ'); remainAmount, status BỎ. Dòng type 'Phải thu' có partner trùng tên đại lý -> agent_debt theo dai-ly-erd, KHÔNG vào partner_debt.
+    %%   hn_accounting_payroll_v1 -> KHÔNG migrate (K16): lương làm ở phần mềm khác; tab Bảng lương và hàm getPayroll bỏ khỏi trang kế toán.
+    %%   hn_accounting_inspection_v1 -> vehicle_compliance (plate -> vehicle_id; inspectionDate -> inspection_due_date; compulsoryInsuranceDate -> compulsory_insurance_due_date; hullInsuranceDate -> hull_insurance_due_date; badgeDate -> badge_due_date; status BỎ). Giữ nguyên ý nghĩa cột là HẠN (code dùng tên 'Date' nhưng cột hiển thị là 'Hạn ...').
+    %%   Chỉ mục: expense_request (status, station_id, requested_at), (requester_user_id, requested_at); expense_voucher (voucher_date), (category_id, voucher_date), (vehicle_id, voucher_date), (station_id, voucher_date); revenue_approval UNIQUE (trip_id); partner_debt_payment (debt_id, paid_at); fuel_log (vehicle_id, log_date); vehicle_compliance UNIQUE (vehicle_id).
+    %% .
+    %% CÒN MỞ, MẶC ĐỊNH ĐÃ ĐẶT (chủ xác nhận hoặc đổi):
+    %%   (O1) Có giữ phiếu THU nhập tay (thu khác ngoài tiền vé, ví dụ cho thuê quảng cáo, thanh lý xe) không? [MẶC ĐỊNH: KHÔNG, theo câu 'chỉ thống kê tiền vé theo những phơi đã đóng băng'; nếu cần thì thêm bảng income_voucher riêng, cùng cơ chế yêu cầu / duyệt như chi, KHÔNG trộn vào doanh thu vé.]
+    %%   (O2) Phiếu chi TRỰC TIẾP (K8) có cần người khác duyệt khi vượt một ngưỡng không, và người duyệt yêu cầu chi có hạn mức tiền tối đa theo loại nhân viên không? [MẶC ĐỊNH: không có hạn mức, mọi yêu cầu PENDING trong phạm vi trạm đều duyệt được; nếu cần thì thêm cột expense_approval_limit vào employee_types (NULL = không giới hạn) và kiểm trong fn_approve_expense_request.]
+    %%   (O3) Người đóng băng phơi có được duyệt doanh thu của chính phơi đó không (K3)? [MẶC ĐỊNH: được. Nếu chủ muốn tách: thêm CHECK revenue_approval.approved_by khác trip_closing.closed_by.]
+    %%   (O4) Nhân viên thường gửi yêu cầu chi ở đâu: chỉ trong trang Admin (cần mở canEnterAdmin, L2), hay thêm mục 'Yêu cầu chi' ở trang Phòng vé (ticketstaff)? [MẶC ĐỊNH: trang Admin, mở rộng canEnterAdmin; chưa vẽ gì cho ticketstaff.]
+    %%   (O5) Sổ quỹ tiền mặt / ngân hàng: cần bảng tài khoản quỹ (cash_account) với số dư đầu kỳ, mỗi phiếu chi chọn quỹ xuất, và nhập tiền mặt thu từ đóng băng phơi vào quỹ nào? [MẶC ĐỊNH: chưa vẽ, vì code chỉ có hai số cố định.]
+    %%   (O6) Đối tác công nợ nhà cung cấp: giữ partner_name chuỗi (đúng code) hay tạo bảng supplier có khóa ngoại để đổi tên không mất liên kết? [MẶC ĐỊNH: giữ chuỗi, khoản công nợ ít và chưa có màn quản lý nhà cung cấp.]
+    %%   (O7) ĐÃ BỎ 31/10/2026: lương không thuộc sơ đồ này (K16).
+    %%   (O8) Hủy doanh thu đã duyệt nhầm (K3 bất biến): [MẶC ĐỊNH: không có bỏ duyệt; nếu cần, chỉ admin gốc, thêm revoked_at / revoked_by / revoke_reason vào revenue_approval và ghi nhật ký.]
+    %%   (O9) Báo cáo lãi / lỗ có trừ khấu hao tài sản và thuế TNDN không (code năm có hai dòng này, gõ cứng)? [MẶC ĐỊNH: lãi / lỗ = THU - CHI phiếu chi; khấu hao hiện riêng từ sổ tài sản, không trừ; thuế không tính, kế toán thuế làm ngoài hệ thống.]
+    %%   (O11) Các sổ nghiệp vụ (nhiên liệu, tài sản, công nợ nhà cung cấp, đăng kiểm) có chia theo trạm không? Quy ước nhân sự-v3.0 nói mọi bảng nghiệp vụ lưu thêm station_id và lọc theo trạm xem được. [MẶC ĐỊNH: KHÔNG chia, các sổ này là của CÔNG TY (K16), ai có view_ledgers xem hết, nên bốn bảng fuel_log, fixed_asset, partner_debt, vehicle_compliance không có station_id; revenue_approval cũng không cần vì trạm suy ra từ phơi (K9). Nếu chủ muốn chia theo trạm thì thêm station_id NOT NULL vào các bảng này và áp K9.]
+    %%   (O12) Dòng THU 'Đại lý đã nộp' (K13) không gắn trạm vì agent_debt không có station_id (dai-ly-erd). [MẶC ĐỊNH: CHỈ người có view_all_stations và admin gốc thấy dòng này; người có phạm vi trạm thấy báo cáo ghi 'chưa gồm tiền đại lý nộp'. Nếu chủ muốn chia theo trạm thì phải thêm station_id vào agent_debt_payment, quyết định ở dai-ly-erd.]
+    %% .
+
+    users ||--o{ expense_request : "người NHẬP yêu cầu (requester_user_id, khóa create_expense_request)"
+    users |o--o{ expense_request : "người DUYỆT / TỪ CHỐI (decided_by, khóa approve_expense_request; khác người nhập)"
+    users |o--o{ expense_request : "người HỦY (cancelled_by): chính người nhập hoặc người duyệt"
+    station ||--o{ expense_request : "trạm của khoản chi, phạm vi duyệt (K9)"
+    expense_group ||--o{ expense_category : "nhóm có nhiều hạng mục (K10)"
+    expense_category ||--o{ expense_request : "hạng mục chi"
+    expense_category ||--o{ expense_voucher : "hạng mục chi"
+    vehicle |o--o{ expense_request : "xe (biển số), tùy chọn"
+    vehicle |o--o{ expense_voucher : "xe (biển số), tùy chọn"
+    expense_request |o--o| expense_voucher : "duyệt sinh đúng 1 phiếu chi (K7); expense_voucher.request_id UNIQUE"
+    users ||--o{ expense_voucher : "người lập phiếu (người duyệt, hoặc kế toán nếu DIRECT)"
+    users |o--o{ expense_voucher : "người hủy phiếu (void_by)"
+    station ||--o{ expense_voucher : "trạm của phiếu"
+    trip_closing ||--o| revenue_approval : "mỗi phơi đã đóng băng duyệt doanh thu tối đa 1 lần (K3)"
+    users ||--o{ revenue_approval : "người duyệt doanh thu (khóa approve_revenue)"
+    trip_manifest ||--o| trip_closing : "đóng băng = có trip_closing (ket-phoi-erd)"
+    trip ||--o| trip_manifest : "bản kê phơi (chỉ có từ lúc Khởi hành)"
+    trip_manifest |o--o| trip_advance_return : "tiền ứng tài xế giao lại (ket-phoi-erd P4): phần đã tiêu là dòng CHI 'Chi từ tiền ứng' (K13)"
+    agent_debt ||--o{ agent_debt_payment : "tiền đại lý nộp (dai-ly-erd A7): dòng THU 'Đại lý đã nộp' (K13)"
+    vehicle ||--o{ fuel_log : "nhật ký đổ dầu theo xe"
+    employees |o--o{ fuel_log : "tài xế lái"
+    trip |o--o{ fuel_log : "chuyến (tùy chọn)"
+    users ||--o{ fuel_log : "người nhập (manage_ledgers)"
+    vehicle |o--o{ fixed_asset : "tài sản là xe (tùy chọn)"
+    partner_debt ||--o{ partner_debt_payment : "các lần thanh toán"
+    expense_voucher |o--o| partner_debt_payment : "phiếu chi trả nợ (chỉ khoản PAYABLE, tùy chọn); 1 phiếu gắn tối đa 1 dòng thanh toán"
+    vehicle ||--o| vehicle_compliance : "hạn đăng kiểm, bảo hiểm, phù hiệu của xe"
+    users ||--o{ fixed_asset : "người khai báo tài sản (created_by)"
+    users ||--o{ partner_debt : "người ghi nhận công nợ (created_by)"
+    users ||--o{ partner_debt_payment : "người ghi nhận thanh toán (created_by)"
+    users |o--o{ partner_debt_payment : "người hủy dòng thanh toán (voided_by)"
+    users ||--o{ vehicle_compliance : "người cập nhật hạn (updated_by)"
+    employees |o--o| users : "tài khoản của nhân viên (admin gốc có tài khoản mà không có hồ sơ nhân viên)"
+    employee_types ||--o{ employees : "loại nhân viên"
+    employee_types ||--o{ employee_type_permissions : "loại được cấp khóa quyền"
+    permissions ||--o{ employee_type_permissions : "khóa quyền"
+    permission_groups ||--o{ permissions : "nhóm quyền (accounting)"
+
+    %% ===================== DOANH THU: DUYỆT THEO PHƠI ĐÃ ĐÓNG BĂNG =====================
+    revenue_approval {
+        bigint revenue_approval_id PK
+        bigint trip_id FK "NOT NULL, UNIQUE, trip_closing.trip_id: CHỈ phơi đã đóng băng mới có trip_closing nên chỉ duyệt được phơi đã đóng băng (K3)"
+        uuid approved_by FK "NOT NULL, users.user_id; phải có khóa approve_revenue (admin gốc luôn có); lấy từ phiên đăng nhập"
+        timestamptz approved_at "NOT NULL; clock_timestamp()"
+        text note "nullable, ghi chú đối soát"
+    }
+
+    %% ===================== CHI: DANH MỤC =====================
+    expense_group {
+        bigint expense_group_id PK
+        varchar name UK "NOT NULL; nhóm chi chính, vd Chi phí trực tiếp vận hành, Chi phí cố định, Chi phí khác (K10)"
+        int sort_order "NOT NULL DEFAULT 0"
+        boolean is_active "NOT NULL DEFAULT TRUE; tắt thay vì xóa khi đã có hạng mục / yêu cầu dùng"
+    }
+
+    expense_category {
+        bigint expense_category_id PK
+        bigint expense_group_id FK "NOT NULL"
+        varchar name "NOT NULL; UNIQUE (expense_group_id, name); hạng mục chi, vd Nhiên liệu (Dầu DIESEL), Bảo hiểm xe"
+        boolean is_active "NOT NULL DEFAULT TRUE; FALSE = không chọn được khi tạo mới, vẫn hiện ở lịch sử và bộ lọc"
+    }
+
+    %% ===================== CHI: YÊU CẦU CHI (NGƯỜI NHẬP) -> DUYỆT -> PHIẾU CHI =====================
+    expense_request {
+        bigint expense_request_id PK
+        varchar request_code UK "NOT NULL; YCC-xxxx do server cấp bằng sequence (K4), thay ô nhập tay erId"
+        timestamptz requested_at "NOT NULL; clock_timestamp() lúc tạo (code cho sửa ô ngày giờ: bỏ, sửa ngày không còn ý nghĩa)"
+        uuid requester_user_id FK "NOT NULL, users.user_id; NGƯỜI NHẬP, là người đại diện đứng tên xin chi cho công ty (K4), cần khóa create_expense_request lúc tạo; code: createdBy (username)"
+        bigint station_id FK "NOT NULL; trạm xe của khoản chi, phạm vi duyệt (K9); mặc định trạm chính của người nhập"
+        bigint expense_category_id FK "NOT NULL; nhóm suy từ hạng mục"
+        bigint vehicle_id FK "nullable; code: plate, '—' = không gắn xe"
+        varchar payee "NOT NULL; người / đơn vị nhận tiền"
+        bigint amount "NOT NULL, CHECK > 0; VNĐ (bigint để khớp partner_debt_payment.amount)"
+        text reason "NOT NULL; lý do đề nghị"
+        varchar status "NOT NULL DEFAULT PENDING; PENDING | APPROVED | REJECTED | CANCELLED; chỉ đi tới, không quay lại (K6)"
+        int revision "NOT NULL DEFAULT 1; tăng mỗi lần người nhập sửa khi PENDING; hàm duyệt kiểm revision đang xem (K6)"
+        uuid decided_by FK "nullable, users.user_id; người DUYỆT hoặc TỪ CHỐI; NOT NULL khi APPROVED / REJECTED; trigger khác requester_user_id (K5); cần khóa approve_expense_request"
+        timestamptz decided_at "nullable; NOT NULL cùng điều kiện decided_by"
+        text reject_reason "nullable; NOT NULL khi REJECTED (code: rejectReason bắt buộc)"
+        uuid cancelled_by FK "nullable, users.user_id; NOT NULL khi CANCELLED; chính người nhập (khi PENDING) hoặc người duyệt"
+        timestamptz cancelled_at "nullable; NOT NULL khi CANCELLED"
+        text cancel_reason "nullable; NOT NULL khi CANCELLED (code: cancelReason bắt buộc)"
+        boolean is_legacy "NOT NULL DEFAULT FALSE; TRUE = dòng chuyển từ bản cũ khi migrate, được miễn trigger người duyệt khác người nhập (K5)"
+    }
+
+    expense_voucher {
+        bigint expense_voucher_id PK
+        varchar voucher_code UK "NOT NULL; CHI-xxxx do server cấp bằng sequence, bỏ số ngẫu nhiên của code (L6)"
+        varchar source "NOT NULL; REQUEST = sinh khi duyệt yêu cầu (K7) | DIRECT = kế toán lập thẳng (K8)"
+        bigint request_id FK "nullable, UNIQUE WHERE NOT NULL; NOT NULL khi và chỉ khi source = REQUEST"
+        bigint expense_category_id FK "NOT NULL"
+        bigint vehicle_id FK "nullable"
+        bigint station_id FK "NOT NULL; REQUEST = trạm của yêu cầu; DIRECT = trạm người lập CHỌN, mặc định trạm chính của họ (admin gốc mặc định trạm hệ thống Admin)"
+        varchar payee "NOT NULL"
+        bigint amount "NOT NULL, CHECK > 0; REQUEST sao chép từ yêu cầu lúc duyệt, không sửa sau đó"
+        date voucher_date "NOT NULL; REQUEST = ngày duyệt; DIRECT = ngày kế toán chọn (mặc định hôm nay)"
+        varchar payment_method "NOT NULL DEFAULT Tiền mặt; Tiền mặt | Chuyển khoản | VETC (code); do người duyệt / người lập chọn"
+        text note
+        uuid created_by FK "NOT NULL, users.user_id; REQUEST = người duyệt; DIRECT = người lập (cần manage_chi_ledger)"
+        timestamptz created_at "NOT NULL; clock_timestamp()"
+        varchar status "NOT NULL DEFAULT PAID; PAID | VOID (K8); báo cáo chỉ cộng PAID"
+        uuid void_by FK "nullable, users.user_id; NOT NULL khi VOID"
+        timestamptz void_at "nullable; NOT NULL khi VOID"
+        text void_reason "nullable; NOT NULL khi VOID (code bắt nhập lý do xóa phiếu)"
+    }
+
+    %% ===================== CÁC SỔ NGHIỆP VỤ (XEM = view_ledgers, NHẬP = manage_ledgers) =====================
+    fuel_log {
+        bigint fuel_log_id PK
+        date log_date "NOT NULL"
+        bigint vehicle_id FK "NOT NULL; code: plate"
+        bigint driver_employee_id FK "nullable, employees.id; code: driver (chuỗi)"
+        bigint trip_id FK "nullable; code: tripCode (chuỗi), nhập mã chuyến"
+        varchar trip_code_text "nullable; giữ chuỗi mã chuyến khi không khớp được trip_id (dữ liệu cũ)"
+        int start_km "nullable"
+        int end_km "nullable"
+        int distance_km "NOT NULL, CHECK > 0; quãng đường chạy"
+        decimal fuel_liters "NOT NULL, CHECK > 0; số lít đã nạp"
+        decimal standard_l_per_100km "NOT NULL; định mức dầu chuẩn; code: avgStandardL"
+        int fuel_cost "NOT NULL; tổng tiền mua dầu"
+        varchar fuel_station "nullable; tên cây xăng; code: station"
+        text note
+        uuid created_by FK "NOT NULL, users.user_id"
+        timestamptz created_at "NOT NULL"
+    }
+
+    fixed_asset {
+        bigint fixed_asset_id PK
+        varchar asset_code UK "NOT NULL; vd XE-67B01234"
+        varchar name "NOT NULL"
+        varchar category "NOT NULL; Phương tiện vận tải | Thiết bị công nghệ | Trang thiết bị văn phòng..."
+        bigint vehicle_id FK "nullable; tài sản là xe thì trỏ vehicle"
+        bigint original_value "NOT NULL, CHECK > 0; nguyên giá VNĐ (bigint vì xe > 2,1 tỷ)"
+        int useful_months "NOT NULL, CHECK > 0; thời gian khấu hao (tháng)"
+        date in_service_date "NOT NULL; ngày bắt đầu khấu hao; số tháng đã dùng, hao mòn lũy kế, giá trị còn lại suy ra từ đây (K12)"
+        varchar status "NOT NULL; Đang hoạt động | Đang sử dụng | Đã thanh lý..."
+        uuid created_by FK "NOT NULL, users.user_id"
+    }
+
+    partner_debt {
+        bigint partner_debt_id PK
+        varchar debt_code UK "NOT NULL; CN-xxx"
+        varchar direction "NOT NULL; RECEIVABLE (Phải thu) | PAYABLE (Phải trả). KHÔNG dùng cho đại lý: công nợ đại lý ở agent_debt (dai-ly-erd C9)"
+        varchar partner_name "NOT NULL; nhà cung cấp / đối tác, chuỗi như code (O6)"
+        varchar category "NOT NULL; hạng mục công nợ, vd Tiền dầu nợ gối đầu, Sửa chữa và phụ tùng"
+        bigint total_amount "NOT NULL, CHECK > 0; tổng nợ GỐC; đã trả / còn nợ suy từ partner_debt_payment (K12)"
+        date due_date "nullable; hạn thanh toán"
+        varchar status "NOT NULL DEFAULT OPEN; OPEN | SETTLED | CANCELLED; SETTLED khi tổng đã trả = tổng nợ"
+        text note
+        uuid created_by FK "NOT NULL, users.user_id"
+        timestamptz created_at "NOT NULL"
+    }
+
+    partner_debt_payment {
+        bigint partner_debt_payment_id PK
+        bigint partner_debt_id FK "NOT NULL"
+        date paid_at "NOT NULL"
+        bigint amount "NOT NULL, CHECK > 0; tổng các dòng CHƯA hủy không vượt total_amount (trigger)"
+        varchar method "NOT NULL; Tiền mặt | Chuyển khoản"
+        bigint expense_voucher_id FK "nullable, UNIQUE WHERE NOT NULL; phiếu chi trả nợ, chỉ khi direction = PAYABLE; amount dòng này phải BẰNG expense_voucher.amount (trigger); có thì KHÔNG nhập số tiền này thành phiếu chi lần nữa; phiếu không VOID được khi dòng này chưa hủy (K8)"
+        text note "nullable; vd 'số dư chuyển từ bản cũ' ở dòng gộp lúc migrate"
+        uuid created_by FK "NOT NULL, users.user_id"
+        timestamptz voided_at "nullable; NULL = dòng còn hiệu lực; có giá trị = đã hủy do ghi nhầm, KHÔNG tính vào số đã trả (K12)"
+        uuid voided_by FK "nullable, users.user_id; NOT NULL khi voided_at có giá trị"
+        text void_reason "nullable; NOT NULL khi hủy dòng"
+    }
+
+    vehicle_compliance {
+        bigint vehicle_compliance_id PK
+        bigint vehicle_id FK "NOT NULL, UNIQUE: mỗi xe một dòng"
+        date inspection_due_date "nullable; hạn đăng kiểm"
+        date compulsory_insurance_due_date "nullable; hạn bảo hiểm bắt buộc"
+        date hull_insurance_due_date "nullable; hạn bảo hiểm thân vỏ"
+        date badge_due_date "nullable; hạn phù hiệu xe"
+        text note
+        uuid updated_by FK "NOT NULL, users.user_id"
+        timestamptz updated_at "NOT NULL; trạng thái Safe / Warning / Expired KHÔNG lưu, suy ra từ các hạn (K12)"
+    }
+
+    %% ===================== KHUNG (bảng đầy đủ ở sơ đồ khác) =====================
+    trip_closing {
+        bigint trip_closing_id PK "khung; đầy đủ ở ket-phoi-erd.mmd"
+        bigint trip_id FK "UNIQUE; = trip_manifest.trip_id; có dòng = phơi đã đóng băng"
+        uuid closed_by FK "người đóng băng"
+        timestamptz closed_at "= trip_manifest.frozen_at"
+        int ticket_count "tổng thực tế"
+        int passenger_count
+        int total_amount "tiền vé hold + sold, KHÔNG gồm vé đại lý: cột 'Tổng tiền' của màn Doanh thu"
+        int paid_amount "giá trị vé sold"
+        int unpaid_amount "giá trị vé còn hold, chỉ hiển thị: cột 'Chưa thu'"
+        int agent_ticket_count "chỉ hiển thị"
+        int agent_amount "chỉ hiển thị, không cộng vào doanh thu (K1)"
+        int cash_amount "thu ròng Tiền mặt: cột 'Tiền mặt' (nguồn 'Vé lẻ' cũ)"
+        int transfer_amount "thu ròng Chuyển khoản: cột 'Chuyển khoản' (nguồn 'Vé đặt trước' cũ)"
+    }
+
+    trip_manifest {
+        bigint trip_id PK, FK "khung; 1-1 với trip, đầy đủ ở phoi-xe-erd.mmd"
+        date trip_date "ngày thực tế phơi chạy, chụp lúc Khởi hành (dai-ly-erd A5)"
+        timestamptz frozen_at "NULL = chưa đóng băng, chưa vào doanh thu (K2)"
+        int advance_amount "tiền ứng cho tài xế, nhập lúc Khởi hành (ket-phoi-erd P4)"
+    }
+
+    trip {
+        bigint trip_id PK "khung; đầy đủ ở phoi-xe-erd.mmd"
+        date trip_date
+        bigint from_station_id FK "lọc khu vực / trạm của màn Doanh thu"
+        bigint to_station_id FK
+        bigint vehicle_id FK
+        boolean is_template "phơi mẫu không vào doanh thu"
+    }
+
+    trip_advance_return {
+        bigint trip_advance_return_id PK "khung; đầy đủ ở ket-phoi-erd.mmd (P4); có dòng = tài xế đã giao lại tiền ứng"
+        bigint trip_id FK "UNIQUE; = trip_manifest.trip_id"
+        int advance_amount "tiền ứng đã đưa tài xế"
+        int returned_amount "tiền tài xế giao lại, số hiện hành; phần ĐÃ TIÊU = advance_amount - returned_amount là dòng 'Chi từ tiền ứng' (K13)"
+    }
+
+    agent_debt {
+        bigint debt_id PK "khung; đầy đủ ở dai-ly-erd.mmd; công nợ đại lý nợ nhà xe, KHÔNG gắn trạm"
+    }
+
+    agent_debt_payment {
+        bigint payment_id PK "khung; đầy đủ ở dai-ly-erd.mmd"
+        bigint debt_id FK
+        int amount "tiền đại lý nộp (đã trừ hoa hồng); cộng vào dòng THU 'Đại lý đã nộp' (K13)"
+        timestamptz paid_at "ngày nộp = ngày tính vào báo cáo"
+        timestamptz voided_at "NULL = còn hiệu lực; có giá trị thì KHÔNG tính"
+    }
+
+    vehicle {
+        bigint vehicle_id PK "khung; đầy đủ ở phoi-xe-erd.mmd"
+        varchar plate UK "biển số"
+    }
+
+    station {
+        bigint station_id PK "khung; đầy đủ ở station-erd.mmd; có 1 dòng hệ thống Admin"
+    }
+
+    users {
+        uuid user_id PK "khung; đầy đủ ở so-do-er-nhan-su-v3.1.mermaid; mọi cột người thao tác của sơ đồ này trỏ về đây"
+        bigint employee_id FK "UK; NULL chỉ khi is_root"
+        boolean is_root "admin gốc: mọi quyền"
+    }
+
+    employees {
+        bigint id PK "khung; đầy đủ ở so-do-er-nhan-su-v3.1.mermaid"
+        smallint employee_type_id FK "loại nhân viên, quyết định quyền"
+        text full_name
+    }
+
+    employee_types {
+        smallint id PK "khung; loại nhân viên, vd nhân viên thường, kế toán viên, kế toán trưởng"
+        text name UK
+    }
+
+    employee_type_permissions {
+        smallint employee_type_id PK, FK "có dòng = loại được cấp khóa; nguồn DUY NHẤT của quyền người dùng"
+        text permission_key PK, FK "vd create_expense_request, approve_expense_request, approve_revenue"
+    }
+
+    permissions {
+        text key PK "khung; 5 khóa MỚI của nhóm accounting: approve_revenue, create_expense_request, approve_expense_request, manage_chi_categories, manage_ledgers"
+        text group_key FK "accounting"
+        text label
+    }
+
+    permission_groups {
+        text key PK "khung; accounting = nhóm 'Kế toán'"
+        text label
+    }
+

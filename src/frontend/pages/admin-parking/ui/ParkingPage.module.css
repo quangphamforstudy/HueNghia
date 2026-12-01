@@ -1,0 +1,182 @@
+/* Giữ xe — chỉ phần riêng của trang; tab, thanh lọc, bảng, nút, modal dùng AdminKit như các trang Admin khác. */
+
+/* Thẻ Nhận xe: 5 ô + nút Ghi nhận xe cùng một hàng, đáy các ô thẳng hàng với nút. */
+.receive {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+}
+.receive h2 {
+  margin: 0 0 12px;
+  font-size: var(--fs-lg);
+  color: var(--black);
+}
+.receiveRow {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 1.2fr 1fr 1.4fr auto;
+  align-items: start;
+  gap: 12px;
+}
+.receiveRow select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1.5px solid var(--grid-line);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.receiveRow input {
+  height: 38px;
+}
+.receiveRow input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.receiveBtn {
+  height: 38px;
+  margin-top: 19px;
+  white-space: nowrap;
+}
+.error {
+  margin: 4px 0 0;
+  color: var(--red);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+@media (max-width: 1280px) {
+  .receiveRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .receiveBtn {
+    justify-self: end;
+    grid-column: 3;
+  }
+}
+@media (max-width: 760px) {
+  .receiveRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .receiveBtn {
+    justify-self: stretch;
+    grid-column: auto;
+    margin-top: 0;
+  }
+}
+
+/* Ô trong bảng */
+.money {
+  font-weight: 800;
+  white-space: nowrap;
+}
+.estimate {
+  color: var(--blue-strong);
+}
+.vehicle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.noteText {
+  max-width: 130px;
+  overflow-wrap: anywhere;
+}
+.stamp {
+  white-space: nowrap;
+}
+
+/* Hộp thoại Trả xe */
+.vehicleHead {
+  margin: 0 0 12px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: var(--ak-radius-md);
+  font-size: var(--fs-sm);
+}
+.summary dt {
+  color: var(--text-sub);
+}
+.summary dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+}
+
+/* Thiết lập giá: ô nhập nằm TRONG bảng, cùng chiều cao 38px với ô nhập của khung Admin. */
+td.dayCell {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+td.inputCell {
+  min-width: 150px;
+  vertical-align: top;
+}
+td.inputCell input {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--surface-2);
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-main);
+}
+td.inputCell input:focus {
+  outline: none;
+  background: var(--white);
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+td.inputCell input:disabled {
+  background: var(--surface);
+  cursor: not-allowed;
+}
+td.inputCell input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.dayInput {
+  width: 100%;
+  min-width: 90px;
+  text-align: center;
+}
+td.removeCell {
+  width: 96px;
+  text-align: center;
+  vertical-align: middle;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border-subtle);
+  background: #fff;
+}
+.footerRight {
+  display: flex;
+  gap: 10px;
+}
+.padded {
+  padding: 14px;
+  background: #fff;
+}
+.previewBar {
+  max-width: 220px;
+}

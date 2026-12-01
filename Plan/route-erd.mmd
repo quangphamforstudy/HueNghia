@@ -1,0 +1,108 @@
+erDiagram
+    %% TUYẾN (23/10/2026): mỗi tuyến ÍT NHẤT 1 trạm đi (route_from_station, chọn nhiều) và ĐÚNG 1 trạm đến (route_to_station); giữ dạng bảng nối để route_price dùng FK ghép.
+    %%   BỎ cột route.pickup_stop_id (điểm dừng nhận chính): gộp vào route_pickup_station (trạm có thể nhận thêm khách, chọn nhiều, không bắt buộc).
+    %%   stop_station không còn gắn với tuyến nên xóa tự do (xóa trạm vẫn CASCADE điểm dừng).
+    %% PHÂN QUYỀN VÀ PHẠM VI THEO NGƯỜI (22/10/2026): KHÔNG nằm ở file này. Xem ERD_NhanSu_PhanQuyen.mmd: quyền đến từ LOẠI nhân viên (employee_type_permissions;
+    %%   manage_stations, manage_routes, manage_prices...), trạm/khu vực được thao tác gán cho NHÂN VIÊN có lịch sử (employee_stations, employee_scope_regions); KHÔNG giới hạn theo tuyến.
+    %%   Đã bỏ các bảng cũ users.all_stations, users.main_station_id, user_station_access, user_region_access, user_route_access, user_permission.
+    %%   Cột created_by/updated_by trỏ users.user_id (uuid).
+    region ||--o{ direction : "tỉnh đi (from_region_id)"
+    region ||--o{ direction : "tỉnh đến (to_region_id)"
+    direction ||--o{ direction_via_region : "các tỉnh đi qua giữa, theo thứ tự"
+    region ||--o{ direction_via_region : ""
+    region ||--o{ station : "khu vực của trạm"
+    station ||--o{ stop_station : "có điểm dừng"
+
+    direction ||--o{ route : "có tuyến chính"
+
+    route ||--o{ route_from_station : "trạm đi"
+    station ||--o{ route_from_station : ""
+    route ||--o{ route_to_station : "trạm đến"
+    station ||--o{ route_to_station : ""
+    route ||--o{ route_pickup_station : "trạm có thể nhận thêm khách (chọn nhiều; thay điểm dừng nhận chính)"
+    station ||--o{ route_pickup_station : ""
+
+    route ||--o{ route_price : "giá của tuyến"
+    route_from_station ||--o{ route_price : "trạm đi phải thuộc tuyến"
+    route_to_station ||--o{ route_price : "trạm đến phải thuộc tuyến"
+
+    region {
+        bigint region_id PK
+        varchar code UK "tự sinh, vd: SG, AG"
+        varchar name UK
+        boolean active
+        int sort_order
+    }
+
+    direction {
+        bigint direction_id PK
+        varchar code UK "TỰ SINH = ghép mã các tỉnh theo lộ trình (bd-sg-ag); không cho nhập"
+        bigint from_region_id FK "NOT NULL"
+        bigint to_region_id FK "NOT NULL, CHECK khác from_region_id"
+        varchar label "tên hiển thị của hướng"
+        boolean active
+        int sort_order
+        timestamptz created_at
+        timestamptz updated_at
+        uuid created_by FK "nullable, users.user_id"
+        uuid updated_by FK "nullable, users.user_id"
+    }
+
+    direction_via_region {
+        bigint direction_id PK, FK
+        bigint region_id PK, FK "khác from_region/to_region của hướng"
+        int seq "NOT NULL, thứ tự đi qua từ tỉnh đi đến tỉnh đến"
+    }
+
+    station {
+        bigint station_id PK
+        varchar code UK
+        varchar name UK
+        bigint region_id FK "NOT NULL"
+        boolean active
+    }
+
+    stop_station {
+        bigint stop_station_id PK
+        bigint station_id FK "NOT NULL, ON DELETE CASCADE"
+        varchar name "UNIQUE (station_id, name)"
+        boolean active
+    }
+
+    route {
+        bigint route_id PK
+        bigint direction_id FK "NOT NULL"
+        varchar label UK "tên tuyến chính, vd: Bình Dương - Tân Châu"
+        varchar abbr UK "mã tuyến, vd: SG-LX; nullable, UNIQUE khi có giá trị; người dùng nhập (form gợi ý từ tên tuyến), chỉ A-Z 0-9 -"
+        varchar vehicle_type "nullable, loại xe (danh mục Loại xe, scope line)"
+        boolean active
+        int sort_order
+        timestamptz created_at
+        timestamptz updated_at
+        uuid created_by FK "nullable, users.user_id"
+        uuid updated_by FK "nullable, users.user_id"
+    }
+
+    route_from_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "thuộc from_region của hướng; ÍT NHẤT 1 dòng mỗi tuyến, chọn nhiều (23/10/2026)"
+    }
+
+    route_to_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "thuộc to_region của hướng; ĐÚNG 1 dòng mỗi tuyến (22/10/2026)"
+    }
+
+    route_pickup_station {
+        bigint route_id PK, FK
+        bigint station_id PK, FK "thuộc from_region, một tỉnh giữa (direction_via_region) HOẶC to_region của hướng"
+    }
+
+    route_price {
+        bigint route_id PK, FK
+        bigint from_station_id PK, FK "FK ghép (route_id, from_station_id) -> route_from_station"
+        bigint to_station_id PK, FK "FK ghép (route_id, to_station_id) -> route_to_station"
+        int price "giá vé ghế đơn, 0 = không bán"
+        int double_seat_price "giá vé ghế đôi, 0 = không bán; CHECK price > 0 OR double_seat_price > 0"
+    }
+

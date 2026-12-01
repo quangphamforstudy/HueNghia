@@ -1,0 +1,109 @@
+/* =========================================================
+   Design tokens — hệ màu nhận diện TRẮNG / ĐEN / ĐỎ của Huệ Nghĩa.
+   Component chỉ dùng token theo VAI TRÒ (text, surface, brand, danger, focus…), không viết mã hex trực tiếp.
+   Contrast đã kiểm (WCAG 2.2):
+     trắng trên brand 6.3:1 · text trên trắng 18.7:1 · text-muted trên trắng 16:1 (chữ phụ gần đen cho dễ đọc, 11/2026)
+     danger-text trên danger-bg 7.7:1 · on-dark-muted trên đen 7.7:1 · brand-on-dark trên đen 5.0:1
+     border-input (đen) trên trắng 18.7:1 (ranh giới ô nhập ≥ 3:1)
+   Quy ước: ĐỎ = hành động chính + lỗi. ĐEN = chữ, khối nhận diện và vòng focus (để focus không bị
+   nhầm với lỗi — trước đây cả hai cùng đỏ).
+   ========================================================= */
+:root {
+  /* Brand — đỏ Huệ Nghĩa */
+  --color-brand: #c20d08;
+  --color-brand-hover: #a00b07;
+  --color-brand-active: #8a0905;
+  --color-brand-on-dark: #f0443e; /* đỏ sáng hơn cho chữ/điểm nhỏ trên nền đen */
+  --color-on-brand: #ffffff;
+
+  /* Chữ */
+  --color-text: #111213;
+  --color-text-muted: #1f2124;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #d6d8db;
+  --color-text-subtle: #2b2e33;
+
+  /* Navy — đồng bộ ảnh nền trang đăng nhập (tiêu đề, phủ nền) */
+  --color-navy: #0f1d3a;
+  --color-navy-dark: #070d1c;
+
+  /* Trang trí góc thẻ đăng nhập — hồng cực nhạt, chỉ làm accent */
+  --color-deco-pink: #fce8e8;
+  --color-deco-pink-fold: #f9dede;
+
+  /* Bề mặt */
+  --color-surface: #ffffff;
+  --color-surface-subtle: #eceef1;
+  --color-surface-dark: #111213;
+  --color-surface-dark-raised: #1c1d1f;
+
+  /* Viền */
+  --color-border: #c9ccd1; /* đường chia, viền thẻ */
+  --color-border-input: #b9c3cf; /* viền ô nhập: xám xanh */
+  --color-icon-muted: #374151; /* icon trong ô nhập */
+  --color-placeholder: #4b5563;
+  --color-border-on-dark: #2c2e31;
+
+  /* Trạng thái */
+  --color-danger: #c20d08;
+  --color-danger-text: #9e0a06;
+  --color-danger-bg: #fde2e1;
+  --color-danger-border: #ef9a96;
+  --color-focus: #111213;
+
+  /* Hình khối */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+
+  /* Chữ */
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-script: 'Great Vibes', 'Segoe Script', cursive;
+
+  /* Chuyển động */
+  --duration-fast: 150ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

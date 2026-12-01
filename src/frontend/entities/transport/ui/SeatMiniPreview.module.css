@@ -1,0 +1,57 @@
+/* Xem trước thu nhỏ trong thẻ sơ đồ — port từ .sl-mini-* của admin.css (source cũ). */
+.wrap {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.floors {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.floor {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.label {
+  font-size: 8px;
+  font-weight: 800;
+  color: var(--text-sub);
+  text-transform: uppercase;
+  text-align: center;
+  background: #f1f5f9;
+  border-radius: 3px;
+  padding: 1px 0;
+}
+.grid {
+  display: grid;
+  gap: 2px;
+  grid-auto-rows: 7px;
+}
+.cell {
+  height: 7px;
+  border-radius: 2px;
+  background: #cbd5e1;
+  border: 1px solid #94a3b8;
+}
+.hidden {
+  background: transparent;
+  border-color: transparent;
+}
+.driverRow {
+  margin-bottom: 2px;
+}
+.driver {
+  background: #1e293b;
+  border-color: #1e293b;
+}
+.driver.hidden {
+  background: transparent;
+  border-color: transparent;
+}
+.spacer {
+  visibility: hidden;
+}

@@ -1,0 +1,1493 @@
+:root {
+  --primary: #C20D08;
+  --primary-hover: #9E0A06;
+  --brand-red: #C20D08;
+  --red-light: #FEEFEF;
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #F8F7F7;
+  --border: #CBCDCD;
+  --border-dark: #B0B2B3;
+  --text-main: #111213;
+  --text-muted: #6B6E70;
+  --green: #16A34A;
+  --black: #111213;
+
+  /* Màu trạng thái theo quy ước FR-04.1 (đồng bộ shuttle.css) */
+  --status-waiting:#9CA3AF;
+  --status-waiting-bg:#F3F4F6;
+  --status-enroute:#B45309;
+  --status-enroute-bg:#FFF7E0;
+  --status-onboard:#1D4ED8;
+  --status-onboard-bg:#EFF4FF;
+  --status-issue:#DC2626;
+  --status-issue-bg:#FEF0EF;
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.05);
+  /* Thang bo góc đồng bộ với pages/admin/admin.css (--radius-sm/md/lg 8/12/16) để card, input, nút
+     bo tròn cùng tỉ lệ giữa 2 khu vực. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  /* Đồng bộ font chữ với trang bán vé (shared/css/base.css dùng Inter) — các trang cargo đã load sẵn
+     Inter qua thẻ <link> Google Fonts ở <head>. */
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg);
+  color: var(--text-main);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font-family: inherit; font-size: inherit; }
+button { cursor: pointer; border: none; background: none; }
+
+/* Page Header */
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  max-width: 750px;
+}
+
+.status-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}
+.status-option {
+  position: relative;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.status-option input { position: absolute; opacity: 0; pointer-events: none; }
+
+.status-option.active {
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 2px 8px rgba(194, 13, 8, 0.25);
+}
+.status-option.status-returned-option.active {
+  background: var(--status-issue);
+  color: white;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
+}
+.primary-btn:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(194, 13, 8, 0.32);
+}
+.ghost-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border-dark);
+  transform: translateY(-1px);
+}
+
+.secondary-btn {
+  background: white;
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.secondary-btn:hover {
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+
+/* Main Panel Layout */
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(140px, 1.2fr) minmax(140px, 1.3fr) minmax(140px, 1.3fr) minmax(130px, 1fr) minmax(130px, 1fr) auto;
+  gap: 12px;
+  align-items: flex-end;
+}
+.filter-grid select, .filter-grid input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 5px 10px;
+  background: var(--surface-2);
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  height: 38px;
+}
+.filter-submit-wrap {
+  display: flex;
+  align-items: flex-end;
+}
+.filter-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--primary);
+  color: white;
+  border: none;
+  padding: 8px 18px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  height: 38px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(194, 13, 8, 0.25);
+  transition: all 0.15s ease;
+}
+.filter-submit-btn:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(194, 13, 8, 0.32);
+}
+
+/* Bảng không cuộn ngang */
+
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  min-width: 100%;
+}
+
+/* Kiểu bảng lưới đầy đủ (viền 4 cạnh mỗi ô, header căn giữa) tham khảo .admin-table bên admin.css —
+   2 file dùng chung đúng giá trị màu --border/--surface-2/--text-muted nên chuyển sang không lệch tông.
+   Scope trong .table-scroll (bảng danh sách chính) để không ảnh hưởng các bảng tự vẽ inline-style
+   khác trong trang (Lịch sử xóa, phiếu in...). */
+.table-scroll th,
+.table-scroll td,
+.table-scroll td *,
+.table-scroll .cargo-name,
+.table-scroll code,
+.table-scroll .mini-tag,
+.table-scroll select,
+.table-scroll input,
+.table-scroll span,
+.table-scroll div,
+.table-scroll strong,
+.table-scroll small,
+.table-scroll b {
+  font-size: 13px !important;
+}
+
+.table-scroll th {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px !important;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.table-scroll td {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  font-size: 13px !important;
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.cargo-name {
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Thẻ Biển số xe Slate Nhã Nhặn */
+.plate-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: var(--surface-2);
+  color: var(--text-main);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 13.5px;
+  letter-spacing: 0.03em;
+}
+
+/* Thẻ Tuyến đường tinh tế */
+
+.route-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: var(--status-onboard-bg);
+  color: var(--status-onboard);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+/* Thẻ Trạng thái */
+
+/* Cụm nút hành động */
+.action-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.action-group button svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.action-group .btn-transfer {
+  background: var(--surface-2);
+  color: var(--text-main);
+  border-color: var(--border);
+}
+.action-group .btn-transfer:hover {
+  background: var(--border);
+}
+
+.action-group .btn-print {
+  background: #EAFBF1;
+  color: var(--green);
+  border-color: rgba(22,163,74,.35);
+}
+.action-group .btn-print:hover {
+  background: #D3F5E0;
+}
+
+/* Modals */
+
+.modal-form {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+#cargoDetailContent,
+#deliveryDetailContent {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.form-section {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.form-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Service Cards Grid (2 columns side-by-side) */
+.service-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.service-card {
+  background: white;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+
+.service-card.active {
+  border-color: var(--primary);
+  background: var(--red-light);
+  box-shadow: 0 2px 8px rgba(194, 13, 8, 0.08);
+}
+
+.service-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-form label.service-toggle {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.service-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0 !important;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toggle-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1;
+}
+
+.service-card-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  animation: fadeIn 0.18s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.form-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.pay-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  background: var(--surface-2);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pay-pill:hover {
+  background: white;
+  border-color: var(--border-dark);
+}
+
+.pay-pill input[type="radio"] {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.btn-qr-gen {
+  background: var(--status-onboard-bg);
+  color: var(--status-onboard);
+  border: 1px solid var(--status-onboard-bg);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+  animation: fadeIn 0.18s ease;
+}
+.btn-qr-gen:hover {
+  background: #DCE7FB;
+}
+
+.service-input {
+  width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  font-size: 13.5px;
+  background: white;
+  transition: all 0.15s ease;
+}
+
+.service-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(194, 13, 8, 0.1);
+  outline: none;
+}
+
+.modal-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.modal-form input, .modal-form select, .modal-form textarea {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  font-size: 14.5px;
+  outline: none;
+  background: var(--surface-2);
+}
+.modal-form input:focus, .modal-form select:focus, .modal-form textarea:focus {
+  background: white;
+  border-color: var(--primary);
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+/* Frame Grid */
+/* Minimalist Cargo Detail Layout */
+.cargo-detail-minimal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #0f172a;
+}
+
+.minimal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.minimal-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minimal-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.minimal-code {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.minimal-status {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.minimal-divider {
+  height: 1px;
+  background: #e2e8f0;
+  width: 100%;
+  margin: 2px 0;
+}
+
+.minimal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minimal-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.minimal-route-text {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.minimal-subtext {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+.minimal-subtext.note {
+  color: #334155;
+  background: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.minimal-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.minimal-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.minimal-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.minimal-val-main {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.minimal-val {
+  font-size: 13.5px;
+  color: #0f172a;
+}
+.minimal-val.bold {
+  font-weight: 700;
+}
+
+/* Shipping Label Sticker Card */
+.cargo-sticker-card {
+  background: white;
+  border: 2px solid var(--black);
+  border-radius: 12px;
+  padding: 16px;
+  color: var(--black);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+}
+
+.sticker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--black);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.sticker-brand {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sticker-code-badge {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  background: var(--surface-2);
+  border: 1px solid var(--border-dark);
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: var(--black);
+}
+
+.sticker-barcode-wrap {
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-dark);
+  border-radius: 8px;
+  padding: 10px 8px;
+  margin-bottom: 12px;
+}
+
+.barcode-lines-svg {
+  width: 85%;
+  height: 48px;
+  margin: 0 auto 4px;
+  display: block;
+}
+
+.barcode-text {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  color: var(--text-main);
+}
+
+.sticker-route-banner {
+  background: var(--text-main);
+  color: white;
+  padding: 8px 12px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sticker-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+}
+
+.sticker-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.sticker-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+
+.sticker-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1.5px solid var(--black);
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Đồng bộ font biên lai/tem dán với trang Tổng đài (ticketstaff.html dùng Inter làm font chính,
+   Roboto Mono cho số/mã — xem src/shared/css/base.css). Font đã sẵn trong <head> cargo.html. */
+#deliveryReceiptModal,
+#deliveryReceiptModal *,
+#printableReceiptArea,
+#printableReceiptArea *,
+#printableStickerArea,
+#printableStickerArea *,
+#cargoStickerPreview,
+#cargoStickerPreview *,
+.cargo-sticker-card,
+.cargo-sticker-card * {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  color: #000000 !important;
+}
+
+#deliveryReceiptModal code,
+#deliveryReceiptModal .barcode-text,
+#deliveryReceiptModal .sticker-code-badge,
+#printableReceiptArea code,
+#printableReceiptArea .barcode-text,
+#printableReceiptArea .sticker-code-badge,
+#printableStickerArea code,
+#printableStickerArea .barcode-text,
+#printableStickerArea .sticker-code-badge,
+#cargoStickerPreview code,
+#cargoStickerPreview .barcode-text,
+#cargoStickerPreview .sticker-code-badge,
+.cargo-sticker-card code,
+.cargo-sticker-card .barcode-text,
+.cargo-sticker-card .sticker-code-badge {
+  font-family: 'Roboto Mono', monospace !important;
+}
+
+#deliveryReceiptModal .receipt-brand-title,
+#printableReceiptArea .receipt-brand-title,
+#printableStickerArea .sticker-brand span,
+#cargoStickerPreview .sticker-brand span,
+.cargo-sticker-card .sticker-brand span,
+.receipt-brand-title {
+  color: #C20D08 !important;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #printableReceiptArea, #printableReceiptArea *,
+  #printableReceiptContainer, #printableReceiptContainer *,
+  #printableManifestArea, #printableManifestArea *,
+  #printableStickerArea, #printableStickerArea * {
+    visibility: visible !important;
+  }
+  #printableReceiptArea, #printableReceiptContainer, #printableManifestArea, #printableStickerArea {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .printable-single-sticker-page {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    margin: 0 auto !important;
+    width: 100mm !important;
+    box-sizing: border-box !important;
+  }
+  .cargo-sticker-card {
+    border: 2px solid #000 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+  }
+  .modal-overlay {
+    background: transparent !important;
+  }
+}
+
+/* Ẩn hoàn toàn nút mũi tên tăng giảm ▲▼ trên các ô nhập số */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type=number] {
+  -moz-appearance: textfield;
+}
+
+/* Responsive Design Breakpoints for Modals and Forms */
+@media (max-width: 992px) {
+  .form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Ẩn breadcrumb */
+  .app-shell .page-breadcrumb {
+    display: none;
+  }
+}
+
+/* ── Tablet (769px – 992px) ── */
+@media (max-width: 992px) and (min-width: 769px) {
+  /* Brand theo trạng thái sidebar (is-collapsed) — xem shell.css, không ép 68px ở đây */
+  /* Search shell hẹp lại */
+  .app-shell .header-left .search-shell {
+    max-width: 220px;
+  }
+  /* User chip ẩn tên */
+  .user-chip span:not(.avatar) {
+    display: none;
+  }
+  .user-chip {
+    padding: 4px;
+    border-radius: 50%;
+  }
+  /* Toolbar: wrap nút xuống dòng */
+  .toolbar-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 100%;
+  }
+  .toolbar-actions .primary-btn,
+  .toolbar-actions .secondary-btn,
+  .toolbar-actions .ghost-btn {
+    font-size: 13px;
+    padding: 7px 12px;
+    white-space: nowrap;
+  }
+  /* Filter grid: 2-col trên tablet */
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* ── Header: ẩn brand-text, search-shell thu nhỏ, user-chip chỉ giữ avatar ── */
+  .app-shell .brand .brand-text {
+    display: none;
+  }
+  .app-shell .header-left .search-shell {
+    max-width: 130px;
+    min-width: 80px;
+    padding: 6px 10px;
+  }
+  .app-shell .header-left {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+  .user-chip .user-name {
+    display: none;
+  }
+  .user-chip {
+    padding: 4px 8px 4px 4px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  /* ── Toolbar: tiêu đề + nút xuống dòng ── */
+  .toolbar {
+    padding: 10px 12px;
+  }
+  .toolbar-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .toolbar-head h1 {
+    font-size: 17px;
+  }
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .toolbar-actions .primary-btn,
+  .toolbar-actions .secondary-btn,
+  .toolbar-actions .ghost-btn {
+    font-size: 12px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  /* ── Filter grid stack dọc ── */
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+
+  /* ── Modal full width ── */
+  .modal-overlay {
+    padding: 10px;
+  }
+  .modal-card {
+    width: 100%;
+    max-height: calc(100vh - 20px);
+    border-radius: 12px;
+  }
+  .modal-head {
+    padding: 14px 16px;
+  }
+  .modal-head h2 {
+    font-size: 16px;
+  }
+  .modal-form, #cargoDetailContent, #deliveryDetailContent {
+    padding: 14px 16px;
+  }
+  .form-section {
+    padding: 12px 14px;
+  }
+  .form-grid-2, .form-grid-3, .form-grid-4, .service-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .modal-actions {
+    padding: 12px 16px;
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .modal-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   SIDEBAR — Lấy kiểu đỏ đậm nổi khối trắng từ pages/admin/admin.css
+   (chỉ đổi màu sắc/kiểu dáng, KHÔNG đổi cấu trúc/nội dung menu).
+   Các selector được nối thêm ".app-shell .app-sidebar" phía trước để
+   độ ưu tiên (specificity) cao hơn các rule cùng tên trong
+   ../css/responsive.css (nạp SAU cargo.css nên mặc định sẽ thắng nếu
+   không nâng specificity ở đây).
+   ========================================================= */
+
+/* Nav item cơ bản — chữ/icon trắng mờ trên nền đỏ đậm, sáng hẳn khi hover */
+
+/* Item đang active — khối trắng nổi (floating white pill), chữ đỏ thương hiệu */
+
+/* Tiêu đề nhóm accordion ("Nhận hàng" / "Giao hàng") — bỏ nền xám, dùng kiểu nav item trên nền đỏ */
+
+/* Vạch dẫn thụt lề của nhóm/submenu — dùng viền trắng mờ thay vì hồng nhạt */
+
+/* Bộ lọc trạng thái (status slider) trong submenu — pill trong suốt trên nền đỏ, active thành pill trắng */
+
+/* Icon bộ lọc trạng thái (status-dot-icon) — bỏ khung/nền tròn màu, chỉ giữ icon phẳng đơn sắc
+   theo màu phân loại, đồng bộ kiểu "plain line icon" như nav-icon/admin. */
+
+/* Khi option active (nền pill trắng) — icon chuyển sang đỏ thương hiệu để tương phản, giống nav-icon active */
+
+/* =========================================================
+   HEADER (TOPBAR) — Khối logo màu đỏ đậm full-height, cùng bề rộng
+   sidebar, chữ/icon trắng, giống bố cục topbar bên admin.css. Chỉ đổi
+   kiểu dáng khối brand — giữ nguyên thanh tìm kiếm + user-chip hiện có.
+   ========================================================= */
+
+/* Đồng bộ bề rộng khối logo với sidebar khi thu gọn (JS chỉ toggle .is-collapsed trên #appSidebar) */
+
+/* Cho header-left đủ chỗ chứa brand (255px) + breadcrumb + ô tìm kiếm */
+
+/* Breadcrumb — kiểu giống hệt .admin-breadcrumb bên admin.css */
+
+@media (max-width: 992px) {
+  .app-shell .page-breadcrumb {
+    display: none;
+  }
+}
+
+/* =========================================================
+   CỤM NÚT HÀNH ĐỘNG CUỐI BẢNG — phẳng, trung tính, gọn gàng thay cho
+   5 nút màu pastel rời rạc (mỗi nút 1 màu) trông rối và kiểu "AI-dashboard
+   mặc định". Chỉ giữ 3 icon chính (chi tiết/sửa/xóa) hiện sẵn, 2 hành
+   động phụ (biên lai/in tem) gộp vào menu "⋮".
+   ========================================================= */
+.action-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.rowicon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94A3B8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.rowicon-btn svg { width: 15px; height: 15px; pointer-events: none; }
+.rowicon-btn:hover { background: var(--surface-2); color: var(--text-main); }
+.rowicon-btn--danger:hover { background: var(--red-light); color: var(--primary); }
+.rowicon-btn.is-active { background: var(--status-onboard-bg); color: var(--status-onboard); }
+
+.action-more-wrap { position: relative; display: inline-flex; }
+.action-more-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 168px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  padding: 4px;
+}
+.action-more-menu.open { display: block; }
+.action-more-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+}
+.action-more-menu button svg { width: 15px; height: 15px; color: #94A3B8; flex: 0 0 auto; pointer-events: none; }
+.action-more-menu button:hover { background: var(--surface-2); }
+
+/* =========================================================
+   POPUP "CHI TIẾT HÀNG HÓA" — tham khảo kiểu badge trạng thái chấm màu
+   (.status-badge) và cách nhóm nội dung thành từng thẻ (.form-section)
+   bên admin.css, thay cho khối trạng thái nền xám phẳng + các đường kẻ
+   ngang phân cách đơn điệu trước đây.
+   ========================================================= */
+.minimal-header { align-items: center; }
+
+.minimal-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.minimal-status-badge .status-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+.minimal-status-badge.st-pending { background: var(--surface-2); color: var(--text-muted); }
+.minimal-status-badge.st-pending .status-dot { background: var(--text-muted); }
+.minimal-status-badge.st-transit { background: var(--status-onboard-bg); color: var(--status-onboard); }
+.minimal-status-badge.st-transit .status-dot { background: var(--status-onboard); }
+.minimal-status-badge.st-delivered { background: #EAFBF1; color: var(--green); }
+.minimal-status-badge.st-delivered .status-dot { background: var(--green); }
+
+/* route-badge vốn nền var(--surface-2) — đổi nền trắng khi đặt trong khu vực chi tiết để không bị
+   chìm vào nền xám nhạt xung quanh. */
+.cargo-detail-minimal .route-badge { background: #FFFFFF; border: 1px solid var(--border); }
+
+/* .form-section vốn tự có margin-bottom (dùng trong form tạo đơn) — bỏ đi ở đây vì
+   .cargo-detail-minimal đã là flex column với gap:14px lo khoảng cách giữa các khối rồi. */
+.cargo-detail-minimal .form-section { margin-bottom: 0; }
+
+/* =========================================================
+   BẢNG DANH SÁCH HÀNG HÓA — nhãn phụ (COD/Baga) dùng chung 1 kiểu pill,
+   xếp ngang thay vì xuống dòng để chiều cao các dòng đều nhau hơn.
+   ========================================================= */
+.mini-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.mini-tag {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+/* =========================================================
+   GIAO DIỆN HÀNG HÓA CHUẨN ADMIN PANEL (RED BRAND THEME)
+   ========================================================= */
+.transfer-modal-card {
+  max-width: 780px !important;
+  width: 92vw !important;
+  max-height: calc(100vh - 40px) !important;
+  border-radius: 16px !important;
+  padding: 0 !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25) !important;
+  background: #ffffff !important;
+  overflow: visible !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  color: #0F172A !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.transfer-modal-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 16px 24px !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+  margin-bottom: 0 !important;
+  background: #ffffff !important;
+  border-radius: 16px 16px 0 0 !important;
+}
+
+.admin-eyebrow {
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  color: #64748B !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  margin-bottom: 2px !important;
+}
+
+.transfer-modal-title {
+  font-size: 18.5px !important;
+  font-weight: 800 !important;
+  color: #0F172A !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+.icon-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  border: 1px solid #E2E8F0 !important;
+  background: #FFFFFF !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #64748B !important;
+  font-size: 14px !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+
+.icon-close:hover {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+.modal-form {
+  padding: 18px 24px 0 24px !important;
+}
+
+.transfer-step-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 14px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03) !important;
+  transition: border-color 0.15s ease !important;
+  overflow: visible !important;
+  position: relative !important;
+  z-index: 10 !important;
+}
+
+.transfer-step-card:focus-within,
+.transfer-step-card:hover {
+  border-color: #CBD5E1 !important;
+}
+
+.transfer-step-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.step-num {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 50% !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #FFFFFF !important;
+  background: #C20D08 !important;
+  flex-shrink: 0 !important;
+}
+
+.step-title {
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  color: #64748B !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.4px !important;
+}
+
+.transfer-quantity-container {
+  background: #F8FAFC !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 8px !important;
+  padding: 10px 14px !important;
+  max-height: 120px !important;
+  overflow-y: auto !important;
+  font-size: 14px !important;
+  color: #0F172A !important;
+}
+
+/* Combobox Tìm kiếm chuẩn Admin */
+.manifest-combobox-wrapper {
+  position: relative !important;
+  width: 100% !important;
+  overflow: visible !important;
+  z-index: 100 !important;
+}
+
+.manifest-search-input-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+
+.manifest-search-input {
+  width: 100% !important;
+  padding: 10px 38px 10px 16px !important;
+  border: 1.5px solid #E2E8F0 !important;
+  border-radius: 999px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #0F172A !important;
+  background: #FFFFFF !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.manifest-search-input:focus {
+  border-color: #C20D08 !important;
+  box-shadow: 0 0 0 3px rgba(194, 13, 8, 0.12) !important;
+}
+
+.combobox-trigger-btn {
+  position: absolute !important;
+  right: 12px !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #64748B !important;
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+
+.combobox-trigger-btn:hover {
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+.manifest-dropdown-menu {
+  position: fixed !important;
+  z-index: 999999 !important;
+  background: #FFFFFF !important;
+  border: 1.5px solid #E2E8F0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px -6px rgba(15, 23, 42, 0.22) !important;
+  max-height: 220px !important;
+  overflow-y: auto !important;
+  display: none;
+  padding: 6px !important;
+}
+
+.manifest-dropdown-menu.open {
+  display: block !important;
+}
+
+.manifest-option-item {
+  padding: 10px 14px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  border: 1px solid transparent !important;
+  transition: all 0.12s ease !important;
+  margin-bottom: 3px !important;
+}
+
+.manifest-option-item:last-child {
+  margin-bottom: 0 !important;
+}
+
+.manifest-option-item:hover,
+.manifest-option-item.highlighted {
+  background: #FEEFEF !important;
+  border-color: #FCA5A5 !important;
+}
+
+.manifest-option-item.selected {
+  background: #FEEFEF !important;
+  border-color: #C20D08 !important;
+}
+
+.manifest-option-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #0F172A !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.manifest-option-meta {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #64748B !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.route-pill-tag {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+  padding: 2px 8px !important;
+  border-radius: 6px !important;
+  border: 1px solid #E2E8F0 !important;
+  white-space: nowrap !important;
+}
+
+.manifest-empty-msg {
+  padding: 16px !important;
+  text-align: center !important;
+  color: #64748B !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+
+/* Panel Footer chuẩn Admin */
+.transfer-modal-actions {
+  padding: 14px 24px !important;
+  border-top: 1px solid #E2E8F0 !important;
+  margin-top: 14px !important;
+  margin-left: -24px !important;
+  margin-right: -24px !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 10px !important;
+  background: #FFFFFF !important;
+  border-radius: 0 0 16px 16px !important;
+}
+
+.transfer-submit-btn {
+  background: #C20D08 !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 9px 22px !important;
+  font-weight: 700 !important;
+  font-size: 14px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  box-shadow: 0 3px 10px rgba(194, 13, 8, 0.25) !important;
+  transition: all 0.15s ease !important;
+}
+
+.transfer-submit-btn:hover {
+  background: #990A06 !important;
+  box-shadow: 0 4px 14px rgba(194, 13, 8, 0.35) !important;
+}
+
+/* ── Cargo Category Tabs (thay thế dropdown Loại hàng hóa) ── */
+.cargo-category-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f3f5;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.cat-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.cat-tab:hover:not(.active) {
+  background: rgba(0,0,0,0.06);
+  color: #1e293b;
+}
+
+.cat-tab.active {
+  background: var(--primary, #C20D08);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(194, 13, 8, 0.30);
+}
+
+/* ── Modal Category Bar (thanh tab ngay dưới tiêu đề modal) ── */
+.modal-category-bar {
+  padding: 10px 24px 14px;
+  border-bottom: 1px solid #e9ecef;
+  margin-bottom: 2px;
+}
+

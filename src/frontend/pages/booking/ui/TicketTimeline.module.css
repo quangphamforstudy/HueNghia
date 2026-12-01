@@ -1,0 +1,162 @@
+/* Khối "Lịch sử vé" trong panel vé — dòng thời gian dọc, mỗi giai đoạn một màu theo trạng thái ghế của sơ đồ. */
+.wrap {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-lg, 10px);
+  background: var(--white, #fff);
+}
+.toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: inherit;
+  background: var(--gray-bg, #f1f5f9);
+  font-size: var(--fs-md, 14px);
+  font-weight: 800;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.toggle svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+.empty {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.error {
+  color: var(--red);
+}
+.retry {
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 800;
+  color: var(--red);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.list {
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.item {
+  --tone: var(--text-sub);
+  --tone-bg: var(--gray-bg, #f1f5f9);
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 12px;
+  padding-bottom: 14px;
+}
+.item:last-child {
+  padding-bottom: 0;
+}
+.item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: 2px;
+  left: 6px;
+  width: 2px;
+  background: var(--border-gray);
+}
+.tone_hold {
+  --tone: var(--seat-hold-strong, #b45309);
+  --tone-bg: var(--seat-hold-bg, #fde68a);
+}
+.tone_sold {
+  --tone: var(--green-strong, #15803d);
+  --tone-bg: var(--green-bg);
+}
+.tone_cancel {
+  --tone: var(--red);
+  --tone-bg: var(--red-light);
+}
+.tone_move {
+  --tone: var(--blue-strong, #1d4ed8);
+  --tone-bg: var(--blue-bg, #dbeafe);
+}
+.dot {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border: 3px solid var(--tone);
+  border-radius: 50%;
+  background: var(--white, #fff);
+}
+.main {
+  min-width: 0;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.badge {
+  padding: 2px 8px;
+  border: 1px solid var(--tone);
+  border-radius: 999px;
+  background: var(--tone-bg);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 800;
+  color: var(--tone);
+  white-space: nowrap;
+}
+.ticketNo {
+  font-size: var(--fs-xs, 12px);
+  font-weight: 800;
+  color: var(--text-main);
+}
+.status {
+  font-size: var(--fs-xs, 12px);
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.time {
+  margin-left: auto;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.line {
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-main);
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.gone {
+  font-weight: 700;
+  color: var(--red);
+}
+.plus {
+  font-weight: 700;
+  color: var(--green-fg);
+}
+.minus {
+  font-weight: 700;
+  color: var(--red);
+}
+.by {
+  margin-top: 3px;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 600;
+  color: var(--text-sub);
+}

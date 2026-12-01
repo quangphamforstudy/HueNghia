@@ -1,0 +1,141 @@
+/* Modal "Lộ trình chuyến" của màn Đặt vé — lộ trình NGANG A → B → C, dưới mỗi điểm 2 ô Khách lên / Khách xuống. */
+.head {
+  overflow: hidden;
+  font-size: var(--fs-md, 14px);
+  font-weight: 800;
+  color: var(--text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sub {
+  margin: 4px 0 16px;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--amber-border, #d97706);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--amber-bg, #fef3c7);
+  font-size: var(--fs-sm, 13px);
+  font-weight: 600;
+  color: var(--amber-fg, #78350f);
+}
+/* Lộ trình dài thì XUỐNG HÀNG (không cuộn ngang): mỗi hàng chứa bao nhiêu điểm vừa bề rộng modal thì chứa; đường nối ở cuối hàng bị cắt
+   tại mép khung (đọc tiếp ở đầu hàng dưới). Ít điểm thì các cột giãn đều cho kín bề ngang (auto-fit), form không bị trống một bên. */
+.scroller {
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.track {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  row-gap: 20px;
+}
+.stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: center;
+}
+/* Đường nối ngang giữa các chấm (từ chấm này sang chấm kế tiếp). */
+.stop:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 10px);
+  right: calc(-50% + 10px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong, var(--border-gray));
+}
+.dot {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-bottom: 5px;
+  border: 3px solid var(--text-sub);
+  border-radius: 50%;
+  background: var(--white, #fff);
+}
+.stop[data-kind='start'] .dot {
+  border-color: var(--green-strong, #15803d);
+  background: var(--green-strong, #15803d);
+}
+.stop[data-kind='end'] .dot {
+  border-color: var(--red);
+  background: var(--red);
+}
+.label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.name {
+  width: 100%;
+  min-height: 2.6em;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+/* Ô Lên / Xuống gọn: chữ và số trên cùng một dòng. */
+.boxes {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.box {
+  width: 58px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 1.5px solid;
+  border-radius: var(--radius-sm, 6px);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.boxLabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+.box[data-dir='up'] {
+  border-color: var(--green-strong, #15803d);
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+.box[data-dir='down'] {
+  border-color: var(--red);
+  background: var(--red-light);
+  color: var(--red-hover);
+}
+.box[data-zero] {
+  border-color: var(--border-gray);
+  background: var(--white, #fff);
+  color: var(--text-sub);
+}

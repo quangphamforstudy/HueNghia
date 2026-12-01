@@ -1,0 +1,301 @@
+/* =========================================================
+   Ảnh nền đội xe toàn màn hình · thẻ TRẮNG ở khoảng 35%–65% bề ngang, cách đỉnh ~88px
+   · thương hiệu góc trên trái. Tablet/mobile: thẻ về giữa, nền tối hơn để chữ dễ đọc.
+   ========================================================= */
+.page {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 88px 24px 48px;
+  background-color: var(--color-navy-dark);
+  background-position: left center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  isolation: isolate;
+}
+
+/* Lớp phủ tối (cinematic): dịu ảnh nền để không cạnh tranh với thẻ trắng.
+   - Trái (xe + bến): giảm sáng vừa phải, vẫn nhìn rõ.
+   - Phải (vốn đã tối): trầm thêm.
+   - Mép trên/dưới tối nhẹ hơn để logo dễ đọc và khung hình "đóng" lại. */
+.page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(4, 8, 18, 0.45) 0%, rgba(4, 8, 18, 0) 22%, rgba(4, 8, 18, 0) 75%, rgba(4, 8, 18, 0.4) 100%),
+    linear-gradient(90deg, rgba(4, 8, 18, 0.3) 0%, rgba(4, 8, 18, 0.38) 40%, rgba(4, 8, 18, 0.6) 75%, rgba(4, 8, 18, 0.7) 100%);
+}
+
+/* ---------------- Thương hiệu ---------------- */
+.brand {
+  position: absolute;
+  top: 32px;
+  left: clamp(24px, 4vw, 56px);
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-on-dark);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--color-brand);
+  box-shadow: 0 8px 20px -8px rgba(194, 13, 8, 0.7);
+}
+
+.mark svg {
+  width: 26px;
+  height: 26px;
+  stroke: var(--color-on-brand);
+}
+
+.wordmarkText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.wordmarkText span {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  color: var(--color-brand-on-dark);
+}
+
+.wordmarkText b {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.tagline {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--color-on-dark);
+}
+
+/* Dấu chấm ngăn cách: đỏ thương hiệu (bản sáng cho nền tối). */
+.tagline span {
+  margin: 0 4px;
+  color: var(--color-brand-on-dark);
+}
+
+/* ---------------- Khẩu hiệu góc dưới trái ---------------- */
+/* Chữ + vệt đỏ cùng chạy trên 1 cung nhẹ (SVG textPath), cả khối xoay lên ~12° hướng về bên phải. */
+.slogan {
+  position: absolute;
+  left: clamp(24px, 3.5vw, 56px);
+  bottom: clamp(12px, 3vh, 40px);
+  width: 360px;
+  height: 140px;
+  overflow: visible;
+  transform: rotate(-12deg);
+  transform-origin: left bottom;
+  pointer-events: none;
+}
+
+.sloganText {
+  font-family: var(--font-script);
+  font-size: 40px;
+  /* Great Vibes không có bản italic → trình duyệt tự nghiêng (synthetic oblique). */
+  font-style: italic;
+  font-weight: 400;
+  font-synthesis: style;
+  fill: var(--color-on-dark);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+}
+
+/* ---------------- Thẻ nội dung ---------------- */
+.card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 522px;
+  min-height: 588px;
+  padding: 32px 40px 24px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: 0 24px 48px -20px rgba(3, 8, 20, 0.55);
+  /* Góc trang trí nằm gọn trong thẻ, mọi nội dung luôn đè lên trên. */
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.card > :not(.deco) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------- Góc giấy gấp hồng nhạt ---------------- */
+.deco {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.decoTopRight {
+  top: 0;
+  right: 0;
+  width: 150px;
+  height: 150px;
+}
+
+/* Lớn hơn góc trên-phải một chút; xoay 180° để mép gấp quay vào trong thẻ. */
+.decoBottomLeft {
+  bottom: 0;
+  left: 0;
+  width: 176px;
+  height: 176px;
+  transform: rotate(180deg);
+}
+
+/* Hai góc còn lại: nhỏ, rất mờ — chỉ gợi nhịp, không làm rối thẻ. */
+.decoTopLeft {
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 64px;
+  transform: scaleX(-1);
+  opacity: 0.55;
+}
+
+.decoBottomRight {
+  bottom: 0;
+  right: 0;
+  width: 64px;
+  height: 64px;
+  transform: scaleY(-1);
+  opacity: 0.55;
+}
+
+.heading {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.rule {
+  display: block;
+  width: 32px;
+  height: 3px;
+  margin: 0 auto 14px;
+  border-radius: 2px;
+  background: var(--color-brand);
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-brand);
+}
+
+.heading h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-navy);
+}
+
+.subtitle {
+  margin: 8px auto 0;
+  max-width: 380px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+/* ---------------- Chân thẻ ---------------- */
+/* margin-top:auto đẩy footer xuống cuối thẻ; padding dưới của thẻ giữ khoảng cách với đáy. */
+.footer {
+  margin-top: auto;
+  padding-top: 20px;
+  text-align: center;
+}
+
+.copy {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+/* Desktop hẹp: mép trái thẻ đã chạm vùng logo → hạ thẻ xuống dưới khối logo. */
+@media (max-width: 1279px) {
+  .page {
+    padding-top: 136px;
+  }
+  /* Mép trái thẻ lấn vào vùng khẩu hiệu → ẩn để không bị thẻ che. */
+  .slogan {
+    display: none;
+  }
+}
+
+/* ---------------- Tablet: thẻ về giữa, nền phủ đều ---------------- */
+@media (max-width: 1024px) {
+  .page {
+    justify-content: center;
+    padding: 136px 24px 48px;
+    background-position: 30% center;
+  }
+  /* Thẻ về giữa, đè lên vùng xe → phủ đều để thẻ vẫn nổi bật. */
+  .page::before {
+    background: linear-gradient(180deg, rgba(4, 8, 18, 0.5) 0%, rgba(4, 8, 18, 0.45) 40%, rgba(4, 8, 18, 0.6) 100%);
+  }
+  .card {
+    min-height: 0;
+  }
+}
+
+/* ---------------- Mobile ---------------- */
+@media (max-width: 560px) {
+  .page {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 28px 16px 32px;
+    background-position: 18% top;
+  }
+  .brand {
+    position: static;
+    align-self: flex-start;
+    margin-bottom: 24px;
+  }
+  .card {
+    padding: 32px 22px 22px;
+    border-radius: 16px;
+  }
+  .heading h1 {
+    font-size: 26px;
+  }
+  .decoTopRight {
+    width: 104px;
+    height: 104px;
+  }
+  .decoBottomLeft {
+    width: 120px;
+    height: 120px;
+  }
+  .decoTopLeft,
+  .decoBottomRight {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -1,0 +1,253 @@
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ---------- hero ---------- */
+.hero {
+  padding: 48px 0 84px;
+  background: linear-gradient(135deg, var(--color-navy-dark) 0%, var(--color-navy) 58%, #3a0e0c 100%);
+  color: var(--color-on-dark);
+}
+.hero h1 {
+  max-width: 720px;
+  margin: 0 0 12px;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+.hero p {
+  max-width: 620px;
+  margin: 0;
+  color: var(--color-on-dark-muted);
+  font-size: 16px;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.badges li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.badges svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-brand-on-dark);
+}
+
+/* Thẻ tìm chuyến gối lên đáy hero. */
+.searchSlot {
+  position: relative;
+  z-index: 1;
+  margin-top: -52px;
+}
+
+.note {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+}
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-danger-text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---------- các khối nội dung ---------- */
+.section {
+  padding: 44px 0 0;
+}
+.head {
+  margin-bottom: 20px;
+}
+.head h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 800;
+}
+.head p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.routeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.route {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 78px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+.route:hover {
+  border-color: var(--color-brand);
+  box-shadow: 0 10px 24px -16px rgb(194 13 8 / 55%);
+}
+.route:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.routeIcon {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-lg);
+  background: var(--color-deco-pink);
+  color: var(--color-brand);
+}
+.routeIcon svg {
+  width: 22px;
+  height: 22px;
+}
+.routeBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.routeBody b {
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.routeMeta {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.routePrice {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.2;
+}
+.routePrice small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.routePrice strong {
+  color: var(--color-brand);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reason {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.reasonIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-dark);
+  color: var(--color-on-dark);
+}
+.reasonIcon svg {
+  width: 22px;
+  height: 22px;
+}
+.reason h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.reason p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 960px) {
+  .reasons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+  .hero {
+    padding: 32px 0 72px;
+  }
+  .hero h1 {
+    font-size: 25px;
+  }
+  .hero p {
+    font-size: 15px;
+  }
+  .searchSlot {
+    margin-top: -44px;
+  }
+  .section {
+    padding-top: 32px;
+  }
+  .head h2 {
+    font-size: 21px;
+  }
+  .routeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reasons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

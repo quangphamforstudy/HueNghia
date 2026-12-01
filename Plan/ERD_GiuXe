@@ -1,0 +1,122 @@
+erDiagram
+    %% ERD module giu xe, tich hop voi tai khoan va phan quyen hien co.
+    %% Bang users, employees, employee_types, permissions va employee_type_permissions la bang dung chung.
+    %% Tien trong DB luu bang VND; giao dien nhan so hang nghin va nhan 1000 truoc khi luu.
+    %% Gia va muc giam duoc chup vao snapshot khi nhan xe, khong FK toi cau hinh hien hanh.
+
+    %% Quan he tai khoan va phan quyen dung chung
+    permission_groups ||--o{ permissions : contains
+    employee_types ||--o{ employee_type_permissions : grants
+    permissions ||--o{ employee_type_permissions : granted_to
+    employee_types ||--o{ employees : classifies
+    employees |o--o| users : has_login_account
+
+    %% Lien ket tai khoan thao tac giu xe
+    users |o--o{ PARKING_RATE_CONFIG : creates_or_updates
+    users ||--o{ PARKING_TICKET : receives
+    users |o--o{ PARKING_TICKET : returns
+
+    %% Quan he noi bo module giu xe
+    PARKING_RATE_CONFIG ||--|{ PARKING_CONFIG_BAND : defines
+    PARKING_TICKET ||--|| TICKET_RATE_SNAPSHOT : captures_at_checkin
+    TICKET_RATE_SNAPSHOT ||--|{ TICKET_BAND_SNAPSHOT : contains
+
+    permission_groups {
+        text key PK "Shared table; seed key=parking"
+        text label "Display name: Giu xe"
+        int sort_order
+    }
+
+    permissions {
+        text key PK "Shared table; seed access_parking and manage_parking_rates"
+        text group_key FK "parking"
+        text label
+        text description
+        boolean protects_holder "false for parking permissions"
+        int sort_order
+    }
+
+    employee_types {
+        smallint id PK "Shared table; employee category receiving permissions"
+    }
+
+    employee_type_permissions {
+        smallint employee_type_id PK, FK
+        text permission_key PK, FK "Grant access_parking/manage_parking_rates to this category"
+    }
+
+    employees {
+        bigint id PK "Shared table"
+        smallint employee_type_id FK
+    }
+
+    users {
+        uuid user_id PK "Employee login account"
+        bigint employee_id FK, UK
+        boolean is_root "Root admin inherits all permissions through existing rules"
+    }
+
+    PARKING_RATE_CONFIG {
+        int config_id PK "Singleton current price configuration"
+        uuid created_by_user_id FK "Nullable account that created the configuration"
+        uuid updated_by_user_id FK "Nullable account that last updated the configuration"
+    }
+
+    PARKING_CONFIG_BAND {
+        int band_id PK
+        int config_id FK
+        int band_order "Display order; earlier band wins at a shared boundary"
+        int from_day "Start day; first band starts at day 1"
+        int through_day "Inclusive end day"
+        bigint daily_rate_vnd "Price charged for each billed day of the whole stay"
+        bigint discount_vnd "Fixed one-time discount for the whole stay; not a percent"
+    }
+
+    PARKING_TICKET {
+        varchar ticket_code PK "GX-..."
+        varchar vehicle_type
+        varchar license_plate "Required for motorbike/car; otherwise optional"
+        varchar customer_name "Optional"
+        varchar phone "Optional"
+        varchar note "Optional"
+        bigint received_at_epoch_ms
+        uuid received_by_user_id FK "Account receiving the vehicle"
+        bigint checkout_at_epoch_ms "NULL while vehicle is parked"
+        uuid returned_by_user_id FK "NULL until checkout"
+        int charged_days "NULL until checkout"
+        bigint subtotal_vnd "NULL until checkout"
+        bigint discount_vnd "NULL until checkout"
+        bigint total_vnd "NULL until checkout"
+    }
+
+    TICKET_RATE_SNAPSHOT {
+        varchar ticket_code PK, FK "Price snapshot captured when ticket is created"
+    }
+
+    TICKET_BAND_SNAPSHOT {
+        int snapshot_band_id PK
+        varchar ticket_code FK
+        int band_order "Preserves order and shared-boundary priority"
+        int from_day
+        int through_day "Inclusive end day"
+        bigint daily_rate_vnd
+        bigint discount_vnd "Fixed discount applied once to this ticket's subtotal"
+    }
+
+    %% Permission group seed: permission_groups.key = parking.
+    %% access_parking: view and use parking features; enforce in API and UI.
+    %% manage_parking_rates: create, edit, order, and activate price bands.
+    %% Account permissions derive from employee -> employee_type -> employee_type_permissions.
+    %% User audit FKs: users.user_id -> created_by_user_id, updated_by_user_id,
+    %% received_by_user_id, and returned_by_user_id.
+
+    %% Business rules:
+    %% 1. Pricing uses duration bands only; weekday rates, default rates, and monthly percent discounts are removed.
+    %% 2. The first band starts on day 1. Each following band starts at the previous band's through_day.
+    %%    At a shared boundary, the earlier band wins (e.g. 1-15 then 15-30: day 15 uses the first band).
+    %% 3. Select a band by total billed stay days; its daily rate applies to every billed day in the stay.
+    %% 4. Subtotal = charged_days * daily_rate_vnd. Discount = min(subtotal, discount_vnd), applied once.
+    %% 5. The configured ranges must cover the stay length; otherwise no price can be quoted.
+    %% 6. Ticket snapshots preserve the bands and fixed discounts used at check-in; no FK to current config.
+    %% 7. Ticket status is derived: checkout_at_epoch_ms NULL = parked; otherwise returned.
+    %% 8. access_parking is required for module use; manage_parking_rates is required to edit the rate table.

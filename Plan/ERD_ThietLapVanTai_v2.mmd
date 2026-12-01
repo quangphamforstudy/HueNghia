@@ -1,0 +1,109 @@
+erDiagram
+    %% ===== THIẾT LẬP VẬN TẢI (4 bảng) — PHIÊN BẢN 2, thay cho ERD_ThietLapVanTai.mmd =====
+    %% Admin > Thiết lập vận tải: Sơ đồ ghế / Loại xe / Quản lý xe (màn Ghế xe đã bỏ 10/11/2026: mã ghế + tầng thuộc về từng sơ đồ).
+    %% Thứ tự phụ thuộc dữ liệu: seat_layouts (layout_seats) -> vehicle_types -> vehicles.
+    %%
+    %% NGUYÊN TẮC CHÍNH CỦA PHIÊN BẢN NÀY
+    %%  1. KHÔNG LƯU DỮ LIỆU SUY RA ĐƯỢC. Số ghế của xe KHÔNG có cột: luôn tính từ khóa ngoại (xem view v_vehicle_seats ở cuối).
+    %%  2. "Số ghế" = số ghế NGỒI ĐƯỢC = số ô KHÔNG ẨN của sơ đồ (không phải số ghế nhập khi vẽ sơ đồ).
+    %%  3. Ô ẩn (layout_seats.is_hidden) nghĩa là "KHÔNG CÓ GHẾ" (lối đi, cầu thang, chỗ trống), áp dụng cho mọi xe dùng sơ đồ đó.
+    %%     Ghế hỏng, tạm khóa là tình trạng của TỪNG XE / TỪNG CHUYẾN, không thuộc bảng nào ở đây (để module chuyến, vé quản lý).
+    %%  4. Ghế tài xế luôn hiện, KHÔNG ẩn được (không có cột driver_seat_hidden); chỉ đổi được tên hiển thị.
+    %%  5. Quyền vào từng màn lấy qua cột permission_key (DEFAULT + CHECK, FK -> permissions.key) như bản cũ; bảng users / roles /
+    %%     role_permissions / user_permission_overrides định nghĩa ở ERD_NhanSu_PhanQuyen, KHÔNG nhắc lại ở đây.
+    %%
+    %% QUY TẮC TẮT / XÓA (chặn cứng)
+    %%   - TẮT (is_active = false): luôn được phép; chỉ ẩn khỏi ô chọn cho việc MỚI, không đổi dữ liệu đã có.
+    %%   - XÓA chỉ khi KHÔNG còn nơi nào tham chiếu; còn dùng thì API trả 409 IN_USE kèm lý do (ai đang dùng) và giao diện đề nghị Tắt:
+    %%       seat_layouts   : còn là default_layout_id của loại xe chưa xóa
+    %%       vehicle_types  : còn xe (vehicles.vehicle_type_id) thuộc loại này
+    %%       vehicles       : xóa thật chỉ khi chưa có chuyến/phơi/vé tham chiếu (module sau); đã có thì chỉ Tắt (= ngừng hoạt động)
+    %%   - seat_layouts, vehicle_types dùng xóa mềm (deleted_at) và khôi phục được; khôi phục bị chặn (409) nếu tên đã bị mục chưa xóa khác dùng.
+    %%   - Kiểm tra PHẢI nằm ở backend (một giao dịch); giao diện chỉ phản ánh lại để báo sớm.
+
+    %% THAY ĐỔI SO VỚI BẢN CŨ
+    %%   - vehicles: BỎ seat_count, driver_seat_hidden, layout_id, driver_seat_label (giao diện không ghi các cột này; xe cần sơ đồ khác thì tạo LOẠI XE riêng).
+    %%   - vehicle_types.seat_count: cho NULL; chỉ lưu khi loại xe không dùng sơ đồ (xe trung chuyển).
+    %%   - vehicle_types.default_layout_id: BẮT BUỘC với loại xe tuyến chở khách (CHECK mới).
+    %%   - seat_layouts: BỎ driver_seat_hidden; cols_per_row do người dùng chọn (2 hoặc 3), không còn tự suy theo số ghế.
+    %%   - layout_seats: BỎ row_no, col_no, kind (trình vẽ chỉ xếp theo sort_order + cols_per_row, mọi ô là ghế thường).
+    %%   - description của seat_layouts, vehicle_types: cho NULL (không bắt buộc).
+    %%   - Bỏ các bảng users, roles, role_permissions, user_permission_overrides khỏi file này (đã có ở ERD nhân sự).
+
+    seat_layouts {
+        bigint id PK
+        text name UK "UNIQUE khi deleted_at null"
+        text description "null được"
+        bool is_double_deck "true = 2 tầng"
+        smallint cols_per_row "2 hoặc 3 ghế mỗi hàng (CHECK); người dùng chọn, giao diện gợi ý 3 khi trên 24 ghế"
+        text driver_seat_label "tên ô tài xế, mặc định Tài xế; ghế tài xế luôn hiện, không ẩn được"
+        bool is_active
+        timestamptz deleted_at "xóa mềm"
+        text permission_key FK "manage_seat_layouts (DEFAULT + CHECK)"
+    }
+
+    layout_seats {
+        bigint layout_id PK, FK
+        text seat_code PK "mã ghế tự do (A1, B12…), duy nhất trong một sơ đồ; KHÔNG còn FK sang bảng seat_codes"
+        smallint floor "tầng: 1 = tầng dưới, 2 = tầng trên (CHECK); ghế tầng 2 chỉ có trong sơ đồ 2 tầng (trigger đọc layout_seats.floor)"
+        int sort_order "thứ tự vẽ trên lưới; hàng/cột suy ra từ sort_order + cols_per_row của sơ đồ"
+        text label "tên hiển thị tùy chỉnh, null = dùng mã ghế"
+        bool is_hidden "ô ẩn = KHÔNG CÓ GHẾ, không tính vào số ghế, không bán"
+        text permission_key FK "manage_seat_layouts (cùng quyền với seat_layouts)"
+    }
+
+    vehicle_types {
+        bigint id PK
+        text name UK "UNIQUE khi deleted_at null"
+        text description "null được"
+        text scope "line = xe tuyến, shuttle = trung chuyển (CHECK)"
+        bool is_passenger "CHECK is_passenger OR is_cargo"
+        bool is_cargo
+        int seat_count "NULL khi có default_layout_id (số ghế suy ra từ sơ đồ). Chỉ lưu số nhập tay khi chở khách MÀ không dùng sơ đồ (xe trung chuyển). Không chở khách = 0"
+        bigint default_layout_id FK "BẮT BUỘC khi is_passenger AND scope = line; null khi không chở khách (CHECK); xe trung chuyển có thể null"
+        bool is_active
+        timestamptz deleted_at "xóa mềm"
+        text permission_key FK "manage_vehicle_types (DEFAULT + CHECK)"
+    }
+
+    vehicles {
+        bigint id PK
+        text plate UK "viết hoa, bỏ khoảng trắng (CHECK)"
+        bigint vehicle_type_id FK "BẮT BUỘC; nhóm tuyến / trung chuyển nằm ở loại xe, xe không có nhóm riêng"
+        bool is_active "sẵn sàng hoạt động"
+        text note
+        bigint default_driver_id FK "null được; employees.kind = driver (trigger)"
+        bigint default_helper_id FK "null được; chỉ xe tuyến có phụ xe; kind = helper (trigger)"
+        text permission_key FK "manage_vehicles (DEFAULT + CHECK)"
+    }
+
+    %% ===== SỐ GHẾ CỦA XE: KHÔNG CÓ CỘT, TÍNH BẰNG VIEW =====
+    %% v_vehicle_seats(vehicle_id, seat_count)
+    %%   sơ đồ áp dụng = vehicle_types.default_layout_id (qua vehicles.vehicle_type_id)
+    %%   seat_count    = nếu có sơ đồ áp dụng: COUNT(layout_seats WHERE is_hidden = false)
+    %%                   nếu không:            vehicle_types.seat_count
+    %% Module chuyến / vé phải LƯU LẠI số ghế lúc tạo chuyến (chụp), không đọc lại từ xe, để sửa sơ đồ không đổi chuyến cũ.
+
+    %% ===== BẢNG NGOÀI NHÓM (chỉ để vẽ quan hệ) =====
+    employees {
+        bigint id PK "hồ sơ nhân sự — định nghĩa ở ERD_NhanSu_PhanQuyen"
+        text kind "driver, helper, staff"
+        bool is_active
+    }
+
+    permissions {
+        text key PK "manage_vehicles, manage_vehicle_types, manage_seat_layouts — định nghĩa ở ERD_NhanSu_PhanQuyen"
+    }
+
+    %% ===== QUAN HỆ NGHIỆP VỤ =====
+    seat_layouts ||--o{ layout_seats : "gồm ghế"
+    seat_layouts |o--o{ vehicle_types : "sơ đồ mặc định"
+    vehicle_types ||--o{ vehicles : "phân loại"
+    employees |o--o{ vehicles : "tài xế mặc định"
+    employees |o--o{ vehicles : "phụ xe mặc định"
+
+    %% ===== QUAN HỆ PHÂN QUYỀN (theo màn) =====
+    permissions ||--o{ seat_layouts : "quyền vào màn Sơ đồ ghế"
+    permissions ||--o{ layout_seats : "quyền vào màn Sơ đồ ghế"
+    permissions ||--o{ vehicle_types : "quyền vào màn Loại xe"
+    permissions ||--o{ vehicles : "quyền vào màn Quản lý xe"

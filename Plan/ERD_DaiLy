@@ -1,0 +1,203 @@
+erDiagram
+    %% ĐẠI LÝ — THIẾT LẬP ĐẠI LÝ + THỐNG KÊ DOANH THU THEO ĐẠI LÝ (tạo 31/10/2026 từ code; ĐÃ CHỐT 31/10/2026, mọi điểm mở đã có quyết định C1 đến C14). Bảng ticket / trip / users ở đây chỉ RÚT GỌN các cột dùng tới, bảng đầy đủ ở dat-ve-erd.mmd, phoi-xe-erd.mmd, so-do-er-nhan-su-v3.1.mermaid.
+    %% BẢNG MỚI: agent (nâng cấp từ dat-ve-erd, thêm xoá mềm + dấu vết), agent_revenue_period (kỳ thống kê), agent_revenue_summary (tổng hợp đại lý x kỳ), agent_revenue_summary_trip (chi tiết đại lý x phơi x kỳ), agent_debt (công nợ đại lý), agent_debt_payment (các lần đại lý nộp tiền), agent_debt_adjustment (điều chỉnh số phải nộp, chỉ admin gốc).
+    %% KHÔNG CÓ BẢNG cho màn "Thống kê đại lý" đang xem: đó là VIEW sống đọc ticket (A5). Bảng agent_revenue_* chỉ là BẢN CHỤP lúc chốt kỳ (A6).
+    %% Code: shared/js/agent-store.js (AgentStore: getAll, getById, getRate, add, update, remove), pages/admin/admin-agents.js (renderAgentSetupView, adminSaveAgent, adminDeleteAgent, agentStatsRows, renderAgentStatsView), pages/ticketstaff/ticketstaff.js (setAgentFormState, readAgentFromForm, tsCaptureAgentRate), pages/admin/admin-accounting.js (acctTripCollectionSummary, sổ công nợ HN_ACCOUNTING_DEBTS_KEY).
+
+    agent |o--o{ ticket : "đại lý bán (ticket.agent_id); NULL = vé thường"
+    trip ||--o{ ticket : "vé bán trên phơi (ticket.trip_id)"
+    trip |o--o| trip_manifest : "bản kê phơi; frozen_at có giá trị = phơi đã đóng băng, khóa ghi vé (ket-phoi-erd P1)"
+    agent_revenue_period ||--o{ agent_revenue_summary : "mỗi đại lý có vé trong kỳ được 1 dòng tổng hợp"
+    agent ||--o{ agent_revenue_summary : "đại lý của dòng tổng hợp"
+    agent_revenue_summary ||--o{ agent_revenue_summary_trip : "chi tiết theo phơi của dòng tổng hợp"
+    trip ||--o{ agent_revenue_summary_trip : "phơi của dòng chi tiết"
+    agent ||--o{ agent_debt : "công nợ của đại lý"
+    agent_revenue_summary |o--o{ agent_debt : "công nợ sinh từ dòng tổng hợp; mỗi dòng chỉ có 1 khoản CHƯA HỦY (A7); NULL = khoản nhập tay"
+    agent_debt ||--o{ agent_debt_payment : "các lần đại lý nộp tiền cho khoản nợ"
+    agent_debt ||--o{ agent_debt_adjustment : "các lần admin gốc điều chỉnh số phải nộp (A7)"
+    users ||--o{ agent_debt_adjustment : "admin gốc ghi điều chỉnh (created_by)"
+    users |o--o{ agent : "người ngừng hoạt động đại lý (deactivated_by)"
+    users |o--o{ agent_revenue_period : "người chốt kỳ (closed_by); NULL khi kỳ đang open"
+    users ||--o{ agent_debt_payment : "người ghi nhận / hủy dòng tiền nộp (created_by, voided_by)"
+    users |o--o{ agent : "người tạo / sửa đại lý (created_by, updated_by)"
+    users ||--o{ agent_revenue_period : "người tạo kỳ (created_by)"
+    users ||--o{ agent_debt : "người tạo khoản nợ (created_by)"
+    activity_logs |o--o{ agent : "nhật ký thêm / sửa / ngừng đại lý (entity_type = agent)"
+
+    %% ===================== THIẾT LẬP ĐẠI LÝ =====================
+    agent {
+        bigint agent_id PK "app: AgentStore id dạng ag_xxxx, migrate đổi sang bigint (bảng map id cũ -> mới)"
+        varchar code UK "NOT NULL; DL001..; cấp từ sequence agent_code_seq nên KHÔNG BAO GIỜ cấp lại mã của đại lý đã ngừng (code hiện lấy max+1 nên có thể cấp lại, F3); admin không sửa tay"
+        varchar name "NOT NULL; UNIQUE (lower(trim(name))) WHERE is_active = TRUE (A2); app: name"
+        varchar phone "NULL được; app không kiểm định dạng, DB chuẩn hoá chữ số như customer.phone"
+        text note "app: note"
+        decimal commission_rate "NOT NULL DEFAULT 0; CHECK 0..100; làm tròn 2 số lẻ; % hoa hồng của riêng đại lý này; app: commissionRate; vé chụp tỷ lệ lúc ĐẶT vé (A3)"
+        boolean is_active "NOT NULL DEFAULT TRUE; FALSE = đã ngừng (thay cho xoá cứng, A1); ngừng thì ẩn khỏi ô Đại lý khi đặt / bán vé MỚI, vé cũ vẫn giữ"
+        timestamptz deactivated_at "bắt buộc khi is_active = FALSE"
+        uuid deactivated_by FK "users.user_id; bắt buộc khi is_active = FALSE"
+        timestamptz created_at "NOT NULL"
+        uuid created_by FK "users.user_id; NOT NULL với đại lý tạo mới, NULL = dữ liệu cũ"
+        timestamptz updated_at "NOT NULL"
+        uuid updated_by FK "users.user_id; lần sửa gần nhất (đổi tỷ lệ hoa hồng cũng ghi activity_logs, A4)"
+    }
+
+    %% ===================== VÉ (RÚT GỌN, đầy đủ ở dat-ve-erd.mmd) =====================
+    ticket {
+        bigint ticket_id PK "đầy đủ ở dat-ve-erd.mmd"
+        bigint trip_id FK "NOT NULL; phơi của vé"
+        varchar status "hold | sold | cancelled | transferred"
+        int unit_price "giá 1 ghế; vé đại lý VẪN lưu giá"
+        bigint agent_id FK "NULL = vé thường; chỉ được chọn đại lý is_active = TRUE khi đặt / bán / đặt lại vé MỚI; sửa vé cũ giữ đại lý đã ngừng được (A1)"
+        varchar agent_name "CHỤP tên đại lý lúc đặt; app: agentName"
+        decimal agent_commission_rate "CHỤP agent.commission_rate lúc ĐẶT vé (hoặc lúc bán thẳng nếu không qua giữ chỗ); vé chuyển từ hold sang sold và sửa vé cùng đại lý GIỮ tỷ lệ đã chụp, chỉ chụp lại khi đổi sang đại lý khác (A3, C11); NULL = không có đại lý hoặc dữ liệu cũ (coi 0, kế toán xử lý tay)"
+        timestamptz sold_at "NOT NULL khi sold"
+    }
+
+    trip {
+        bigint trip_id PK "đầy đủ ở phoi-xe-erd.mmd"
+        date trip_date "NOT NULL; ngày phơi theo lịch; phơi chưa khởi hành dùng ngày này làm ngày lọc thống kê (A5)"
+        time departure_time "NOT NULL; giờ xuất bến, hiện ở cột Giờ"
+        bigint route_id FK "tuyến đại diện, hiện ở cột Tuyến"
+        bigint vehicle_id FK "biển số, hiện ở cột Biển số"
+        varchar status "open | cancelled"
+        boolean is_template "phơi mẫu KHÔNG đưa vào thống kê"
+    }
+
+    trip_manifest {
+        bigint trip_id PK, FK "1-1 với trip, chỉ có từ lúc Khởi hành; đầy đủ ở phoi-xe-erd.mmd / ket-phoi-erd.mmd"
+        date trip_date "chụp ngày lúc Khởi hành = NGÀY THỰC TẾ phơi chạy, NGÀY LỌC của thống kê đại lý khi đã có (A5)"
+        timestamptz frozen_at "NULL = chưa đóng băng; điều kiện để chốt kỳ (A6); phơi chưa khởi hành chưa có dòng này nên cũng chưa chốt được"
+    }
+
+    users {
+        uuid user_id PK "đầy đủ ở so-do-er-nhan-su-v3.1.mermaid"
+    }
+
+    activity_logs {
+        bigint id PK "khung; đầy đủ ở so-do-er-nhat-ky-v4.1.mermaid (cùng cách vẽ khung như dat-ve-erd.mmd)"
+        text entity_type "thêm agent | agent_period | agent_debt (code: FleetStore.log entity agent)"
+    }
+
+    %% ===================== THỐNG KÊ DOANH THU THEO ĐẠI LÝ (BẢN CHỤP THEO KỲ) =====================
+    agent_revenue_period {
+        bigint period_id PK
+        varchar name "NOT NULL; vd Tháng 10/2026"
+        date date_from "NOT NULL; tính theo ngày thực tế phơi chạy (A5)"
+        date date_to "NOT NULL; CHECK date_to >= date_from; cùng cách tính ngày với date_from; lúc chốt phải date_to < ngày hiện tại giờ Việt Nam (fn_close_agent_period kiểm, A6 / C13)"
+        varchar status "NOT NULL DEFAULT open; open | closed; EXCLUDE: hai kỳ ĐÃ CHỐT không được chồng ngày (A6); kỳ được tạo ngay lúc người có quyền chọn khoảng ngày và bấm chốt; sau Mở lại kỳ quay về open và bản chụp bị xóa (A6)"
+        timestamptz closed_at "bắt buộc khi closed"
+        uuid closed_by FK "bắt buộc khi closed; users.user_id"
+        text note
+        timestamptz created_at "NOT NULL"
+        uuid created_by FK "NOT NULL"
+    }
+
+    agent_revenue_summary {
+        bigint summary_id PK "tab Tổng hợp theo đại lý, chụp lúc chốt kỳ"
+        bigint period_id FK "NOT NULL; UNIQUE (period_id, agent_id)"
+        bigint agent_id FK "NOT NULL"
+        varchar agent_name "NOT NULL; CHỤP tên lúc chốt, giữ khi đại lý đổi tên / ngừng"
+        int trip_count "NOT NULL; số phơi có vé đại lý ĐÃ BÁN; app: g.trips"
+        int seat_count "NOT NULL; số GHẾ của vé đã bán, màn hình gọi là Số vé (F2); vé hold KHÔNG tính; app: g.sold"
+        int revenue_amount "NOT NULL; tổng unit_price của ghế vé sold (A5); app: g.revenue"
+        int commission_amount "NOT NULL; hoa hồng CHỈ vé đã bán = tổng round(unit_price x số ghế x agent_commission_rate / 100) theo TỪNG VÉ sold, làm tròn từng vé rồi cộng (A3)"
+    }
+
+    agent_revenue_summary_trip {
+        bigint summary_trip_id PK "tab Vé và doanh thu theo phơi, chụp lúc chốt kỳ"
+        bigint summary_id FK "NOT NULL; UNIQUE (summary_id, trip_id)"
+        bigint trip_id FK "NOT NULL; giờ / tuyến / ngày / biển số lấy từ trip khi hiển thị (phơi đã đóng băng nên không đổi)"
+        int seat_count "NOT NULL; ghế của vé sold; app: r.sold"
+        int revenue_amount "NOT NULL; vé sold; app: r.revenue"
+        int commission_amount "NOT NULL; chỉ vé sold (A3)"
+    }
+
+    %% ===================== CÔNG NỢ ĐẠI LÝ =====================
+    agent_debt {
+        bigint debt_id PK "thay cho dòng Phải thu - đại lý trong sổ công nợ kế toán (HN_ACCOUNTING_DEBTS_KEY) vốn chỉ lưu tên đối tác dạng chuỗi (F7)"
+        bigint agent_id FK "NOT NULL"
+        bigint summary_id FK "NULL được; UNIQUE WHERE status <> cancelled (mỗi dòng tổng hợp chỉ 1 khoản nợ còn hiệu lực, hủy rồi thì tạo lại được); có giá trị = công nợ sinh từ dòng tổng hợp của kỳ; NULL = khoản kế toán nhập tay"
+        varchar category "NOT NULL; hạng mục, vd Vé đặt bán hộ; app: category"
+        int amount_due "NOT NULL > 0; số đại lý phải nộp; khi summary_id có giá trị BẮT BUỘC = revenue_amount - commission_amount của dòng tổng hợp, không sửa tay (trigger); khoản nhập tay (summary_id NULL) kế toán tự nhập (A7); đây là số GỐC, không đổi; điều chỉnh về sau ghi ở agent_debt_adjustment, số phải nộp hiện hành due_now = amount_due + SUM(adjustment.amount) (A7)"
+        date due_date "hạn nộp; app: dueDate"
+        varchar status "NOT NULL DEFAULT open; open | settled | cancelled; còn nợ / đã nộp một phần suy từ agent_debt_payment và agent_debt_adjustment, KHÔNG lưu paidAmount / remainAmount (A7)"
+        text note
+        timestamptz created_at "NOT NULL"
+        uuid created_by FK "NOT NULL"
+        timestamptz updated_at "NOT NULL"
+    }
+
+    agent_debt_payment {
+        bigint payment_id PK "dòng chỉ thêm, không sửa, không xóa; ghi nhầm thì HỦY DÒNG (voided_*), không xóa"
+        bigint debt_id FK "NOT NULL"
+        int amount "NOT NULL > 0; tổng amount của các dòng CHƯA hủy của một khoản nợ không vượt số phải nộp hiện hành due_now = amount_due + SUM(adjustment) (trigger)"
+        varchar method "NOT NULL; Tiền mặt | Chuyển khoản"
+        varchar reference "mã giao dịch ngân hàng, tùy chọn"
+        text note
+        timestamptz paid_at "NOT NULL"
+        uuid created_by FK "NOT NULL"
+        timestamptz voided_at "NULL = dòng còn hiệu lực; có giá trị = đã hủy do ghi nhầm, KHÔNG tính vào số đã nộp"
+        uuid voided_by FK "bắt buộc khi voided_at có giá trị; users.user_id"
+        text void_reason "bắt buộc khi hủy dòng"
+    }
+
+    agent_debt_adjustment {
+        bigint adjustment_id PK "dòng chỉ thêm, không sửa, không xóa; ghi sai thì thêm dòng ngược dấu (A7)"
+        bigint debt_id FK "NOT NULL; khoản nợ chưa cancelled"
+        int amount "NOT NULL, KHÁC 0; ÂM = giảm số phải nộp, DƯƠNG = tăng; trigger: due_now = amount_due + SUM(amount) KHÔNG nhỏ hơn 0 và KHÔNG nhỏ hơn tổng đã nộp (dòng nộp chưa hủy)"
+        text reason "NOT NULL; lý do bắt buộc, vd chốt nhầm kỳ"
+        timestamptz created_at "NOT NULL"
+        uuid created_by FK "NOT NULL; users.user_id; CHỈ admin gốc (A7, A11)"
+    }
+
+    %% ===================== VIEW (không phải bảng) =====================
+    %% v_agent_trip_stats(agent_id, trip_id, seat_count, revenue_amount, commission_amount): đọc v_ticket (dat-ve-erd B1, có seat_count) JOIN trip, ticket.agent_id IS NOT NULL, chỉ status = sold cho cả seat_count, revenue_amount và commission_amount (vé hold không tính, chốt 31/10/2026); loại phơi mẫu và phơi hủy; ngày lọc = COALESCE(trip_manifest.trip_date, trip.trip_date); bộ lọc agent_id, ngày BETWEEN. Thay agentStatsRows().
+    %% v_agent_stats(agent_id, trip_count, seat_count, revenue_amount, commission_amount): GROUP BY agent_id từ v_agent_trip_stats. Thay byAgent trong renderAgentStatsView() (tab Tổng hợp).
+    %% v_agent_debt(debt_id, agent_id, amount_due, adjusted_amount, due_now, paid_amount, remaining_amount, status_display): paid_amount = SUM(agent_debt_payment.amount) của các dòng voided_at IS NULL; adjusted_amount = SUM(agent_debt_adjustment.amount); due_now = amount_due + adjusted_amount; remaining = due_now - paid_amount; Còn nợ / Đã nộp một phần / Đã hoàn tất suy từ đây.
+    %% admin-accounting.js (acctTripCollectionSummary, phiếu Hoa hồng đại lý) PHẢI đọc cùng v_agent_trip_stats, không tự tính lần nữa (F5).
+
+    %% ===================== QUY TẮC =====================
+    %%   (A1) XOÁ MỀM (chủ chốt 31/10/2026, thay xoá cứng của adminDeleteAgent / AgentStore.remove): nút Xoá đổi thành "Ngừng hoạt động" -> is_active = FALSE + deactivated_at / by. Đại lý ngừng: không hiện ở ô Đại lý của panel Đặt vé / Bán vé / Đặt lại vé; vẫn hiện ở bộ lọc thống kê và vẫn xem được trong lịch sử; vé cũ (hold / sold) giữ nguyên agent_id. Có nút "Kích hoạt lại". Vì không còn xoá cứng nên ticket.agent_id luôn có FK hợp lệ. Ô Đại lý ở panel Đặt vé / Bán vé / Sửa vé / Đặt lại vé: vé MỚI chỉ liệt kê đại lý đang hoạt động; còn khi mở một vé ĐÃ CÓ đại lý (hold hoặc sold) mà đại lý đó đã ngừng thì ô vẫn hiện thêm đúng đại lý đó, chọn sẵn, nhãn "tên (đã ngừng)" (setAgentFormState phải thêm option này, không được rơi vào nhánh "(Đại lý đã xoá)"); nếu nhân viên không đổi đại lý thì GIỮ nguyên agent_name và agent_commission_rate đã chụp (readAgentFromForm không được lấy chữ trên ô chọn ghi đè agent_name); bán hoặc sửa vé hold của đại lý đã ngừng vẫn được phép, chỉ không được CHỌN đại lý đã ngừng cho vé khác. Ô "(Đại lý đã xoá)" chỉ còn gặp ở dữ liệu cũ chưa migrate. Kích hoạt lại đại lý bị chặn nếu tên đang trùng với một đại lý đang hoạt động khác (A2): báo tên trùng và bắt đổi tên trước. Ngừng đại lý KHÔNG chặn và KHÔNG cảnh báo (chủ chốt 31/10/2026: nhà xe tất toán hết vé của đại lý rồi mới ngừng, việc đó nằm ngoài hệ thống); vé hold còn lại nếu có vẫn giữ nguyên agent_id.
+    %%   (A2) TÊN: bắt buộc, không trùng (không phân biệt hoa thường, bỏ khoảng trắng đầu / cuối) trong các đại lý ĐANG HOẠT ĐỘNG, giống validate() trong agent-store.js; tên của đại lý đã ngừng được dùng lại cho đại lý mới (vé cũ giữ tên đã chụp ở agent_name nên không nhập nhằng). Kích hoạt lại một đại lý cũng phải qua kiểm tên này (A1).
+    %%   (A3) HOA HỒNG: tỷ lệ riêng từng đại lý, rỗng = 0, 0..100, làm tròn 2 số lẻ (rateError / cleanRate). Vé chụp tỷ lệ lúc ĐẶT vé (tsCaptureAgentRate; chủ chốt 31/10/2026, giữ đúng code): vé giữ chỗ chuyển sang đã bán GIỮ tỷ lệ đã chụp nên hoa hồng tính theo tỷ lệ lúc đặt; vd đại lý 10%, đặt ngày 1, admin đổi 12% ngày 5, bán ngày 8 thì hoa hồng vẫn 10%. Đổi tỷ lệ về sau KHÔNG đổi vé cũ; sửa vé cùng đại lý giữ tỷ lệ cũ, đổi sang đại lý khác thì chụp tỷ lệ mới. Hoa hồng không lưu theo vé, tính bằng view: round(unit_price x số ghế của vé x agent_commission_rate / 100) CHỈ cho vé status = sold (chủ chốt 31/10/2026, THAY dat-ve-erd quyết định 19 / B24 vốn tính cả hold); hold, cancelled, transferred không tính; phí giữ lại của vé hủy KHÔNG có hoa hồng (dat-ve-erd C16). Hệ quả: vé hold chuyển sang sold thì mới phát sinh hoa hồng; hoa hồng và doanh thu cùng một tập vé nên doanh thu - hoa hồng luôn khớp (A7).
+    %%   (A4) NHẬT KÝ: thêm / sửa / ngừng / kích hoạt lại đại lý ghi activity_logs (entity_type = agent) kèm tên và tỷ lệ hoa hồng, như adminSaveAgent đang ghi qua FleetStore.log. Đổi tỷ lệ hoa hồng ghi cả tỷ lệ cũ và mới trong nhật ký.
+    %%   (A5) THỐNG KÊ SỐNG (màn Admin > Đại lý > Thống kê đại lý): view, không bảng. Gộp theo (đại lý x phơi); lọc theo đại lý, ngày từ / đến theo NGÀY THỰC TẾ PHƠI CHẠY = COALESCE(trip_manifest.trip_date, trip.trip_date), KHÔNG phải ngày bán sold_at (chủ chốt 31/10/2026); CHỈ tính vé đã bán tới thời điểm xem (vé hold không vào số vé, doanh thu, hoa hồng; chủ chốt 31/10/2026). Cột "Vé đã bán" của màn hình cũ trùng với cột "Số vé" nên bỏ một cột. Tên đại lý hiển thị = tên hiện tại của agent, nếu không có thì agent_name chụp trên vé. Bổ sung so với code: cột Hoa hồng (view đã có commission_amount).
+    %%   (A6) CHỐT KỲ (chủ chốt 31/10/2026: có "bảng tổng hợp theo kỳ" và phơi phải đóng băng rồi mới chốt được; kỳ do người có quyền close_agent_period tự chọn khoảng ngày, chốt kỳ nào cũng được; chốt nhầm chỉ admin gốc mở lại được; riêng ràng buộc kỹ thuật bên dưới là ĐỀ XUẤT): người có quyền chọn khoảng ngày bất kỳ (tháng, nửa tháng, tuần...) và bấm Chốt kỳ -> tạo agent_revenue_period -> fn_close_agent_period (SECURITY DEFINER, khóa dòng kỳ FOR UPDATE) ghi agent_revenue_summary + agent_revenue_summary_trip từ v_agent_trip_stats trong MỘT giao dịch, rồi status = closed, closed_at / closed_by. Điều kiện (ĐÃ CHỐT, sửa 31/10/2026): MỌI phơi (không mẫu, không hủy) có ngày thực tế trong kỳ, có vé đại lý hay không, phải đã đóng băng (trip_manifest.frozen_at IS NOT NULL); phơi đóng băng thì khóa hẳn ghi vé (ket-phoi-erd P1) nên không còn vé nào bán thêm vào kỳ sau khi chốt và số chụp không bị lệch (phơi đóng băng không mở lại được, kể cả admin gốc, ket-phoi-erd O4). Còn phơi chưa khởi hành hoặc chưa đóng băng thì báo danh sách phơi đó và không cho chốt (phơi không chạy phải hủy phơi). Chỉ chốt được kỳ đã qua: date_to < ngày hiện tại giờ Việt Nam (ĐÃ CHỐT 31/10/2026, C13). Kết hợp quy tắc nghiệp vụ không tạo phơi (và không dời phơi) vào ngày quá khứ (chủ chốt 31/10/2026, A10 (g)) và ngày khởi hành thực tế luôn là hôm nay (lớn hơn date_to), nên sau khi chốt không còn phơi nào xuất hiện hay khởi hành vào khoảng ngày của kỳ. Hai kỳ ĐÃ CHỐT không chồng ngày (EXCLUDE USING gist trên daterange, ĐỀ XUẤT) để một vé không bị tính hai lần vào công nợ; các ngày không nằm trong kỳ nào thì chưa có bản chụp và chưa có công nợ. Kỳ closed: bảng chụp chỉ đọc, SUM chi tiết = dòng tổng hợp (trigger cuối giao dịch). MỞ LẠI KỲ (chủ chốt: chỉ admin gốc, dùng khi chốt nhầm): kỳ có công nợ ĐÃ CÓ dòng nộp chưa hủy thì KHÔNG mở lại được (chủ chốt 31/10/2026, C12: tiền đại lý đã nộp là tiền thật, không hủy ghi chép chỉ để mở kỳ; hủy dòng nộp chỉ dành cho nhập nhầm tiền, A7); chốt nhầm trong trường hợp đó thì admin gốc ghi điều chỉnh vào công nợ (agent_debt_adjustment, âm hoặc dương, A7). Kỳ chưa có dòng nộp nào chưa hủy thì mở lại được: công nợ sinh từ kỳ tự chuyển cancelled và gỡ summary_id (kể cả các khoản đã hủy từ trước), xóa bản chụp, giữ dòng kỳ và đặt status = open; chốt lại bằng cùng hàm fn_close_agent_period (có thể đổi khoảng ngày); ghi activity_logs.
+    %%   (A7) CÔNG NỢ ĐẠI LÝ (chủ chốt 31/10/2026: có bảng công nợ; số đại lý phải nộp = doanh thu - hoa hồng; chỉ có chiều đại lý nợ nhà xe, không có chiều ngược lại): đại lý tự thu tiền khách trên phần mềm của họ (ket-ca-erd O3, vé đại lý không có ticket_payment) nên nhà xe cần theo dõi khoản đại lý phải nộp lại. Khi chốt kỳ, kế toán bấm "Tạo công nợ" trên dòng tổng hợp (nút ở màn Công nợ đại lý, C9, liệt kê các dòng tổng hợp của kỳ đã chốt chưa có công nợ) -> agent_debt (mỗi dòng tổng hợp tối đa 1 công nợ chưa hủy), amount_due = revenue_amount - commission_amount, KHÔNG sửa tay (chủ chốt 31/10/2026; cần điều chỉnh thì admin gốc ghi dòng agent_debt_adjustment, cho phép cả tăng lẫn giảm, chủ chốt 31/10/2026); dòng tổng hợp có revenue_amount - commission_amount = 0 (vd hoa hồng 100%) thì không tạo công nợ; khoản ngoài kỳ nhập tay (summary_id NULL). Mỗi lần đại lý nộp tiền ghi 1 dòng agent_debt_payment; paid_amount / remaining do view tính, bỏ paidAmount / remainAmount lưu sẵn như sổ công nợ hiện tại. status: open -> settled khi tổng nộp (dòng chưa hủy) = due_now (số phải nộp hiện hành = amount_due + điều chỉnh); hủy một dòng nộp hoặc thêm điều chỉnh làm tổng nộp nhỏ hơn due_now thì settled quay lại open, điều chỉnh làm due_now bằng tổng nộp thì open thành settled (trigger). Dòng nộp nhập nhầm thì HỦY DÒNG (voided_at / voided_by / void_reason, cần khóa manage_agent_debt), không xóa. Khoản nợ nhập sai thì chuyển cancelled (chỉ khi chưa có dòng nộp nào chưa hủy), không xóa dòng, rồi tạo khoản mới. Kỳ đã chốt nhầm mà đã có tiền nộp thì không mở lại kỳ (A6, C12): admin gốc ghi điều chỉnh. ĐIỀU CHỈNH (chủ chốt 31/10/2026): thêm dòng agent_debt_adjustment (amount khác 0, âm = giảm, dương = tăng, lý do bắt buộc) cho khoản nợ chưa cancelled, dùng khi kỳ chốt nhầm mà đã có tiền nộp hoặc khoản nhập tay sai; due_now = amount_due + SUM(amount) phải >= 0 và >= tổng đã nộp (dòng chưa hủy) nên đại lý đã nộp dư so với số đúng thì không điều chỉnh thấp hơn được, phần dư hoàn tiền ngoài hệ thống. Dòng chỉ thêm, ghi sai thì thêm dòng ngược dấu; ghi activity_logs (entity_type = agent_debt). CHỈ admin gốc làm được (không có khóa riêng, cùng cách với mở lại kỳ), qua hàm SECURITY DEFINER fn_adjust_agent_debt kiểm lại quyền. Điều chỉnh không đổi điều kiện hủy khoản nợ (cancelled vẫn chỉ khi chưa có dòng nộp nào chưa hủy).
+    %%   (A8) ĐỌC GHI: ticketstaff chỉ ĐỌC agent (ô Đại lý, getRate); tạo / sửa / ngừng đại lý, xem thống kê, chốt kỳ, ghi công nợ theo khóa quyền ở A11. Client không INSERT / UPDATE thẳng agent_revenue_*, agent_debt và agent_debt_payment, đi qua hàm SECURITY DEFINER; người thao tác lấy từ phiên đăng nhập. fn_book_ticket / fn_sell_ticket (dat-ve-erd) từ chối agent_id có is_active = FALSE khi GÁN hoặc ĐỔI đại lý cho vé; giữ nguyên đại lý đã có trên vé thì được (A1); không chỉ dựa vào ô chọn ở giao diện.
+    %%   (A9) INDEX: ticket(agent_id, trip_id) WHERE agent_id IS NOT NULL (thống kê); agent(lower(trim(name))) UNIQUE WHERE is_active; agent_revenue_summary(period_id, agent_id) UNIQUE; agent_revenue_summary_trip(summary_id, trip_id) UNIQUE; agent_debt(agent_id, status); agent_debt(summary_id) UNIQUE WHERE status <> cancelled; agent_debt_payment(debt_id, paid_at); agent_debt_adjustment(debt_id).
+    %%   (A10) ĐỒNG BỘ SANG ERD KHÁC (cần sửa theo): (a) bảng agent trong dat-ve-erd.mmd (dòng 196) và phoi-xe-erd.full-booking.mmd còn bản cũ (chưa có is_active, deactivated_*, created_*, updated_*): cập nhật hoặc ghi "đầy đủ ở dai-ly-erd.mmd"; (b) dat-ve-erd mục (9), quyết định 19, B24, C16, F29 ghi hoa hồng tính trên vé hold + sold: sửa thành CHỈ vé sold (A3); (c) code admin-accounting.js acctTripCollectionSummary đang tính hoa hồng cho mọi vé đại lý hold / sold: sửa chỉ khi vé sold (F8); (d) ket-ca-erd O3 còn dẫn "hoa hồng tính trên giá như cũ, quyết định 19": ghi thêm là chỉ vé sold; (e) phoi-xe-erd trip_manifest.trip_date chỉ ghi "chụp ngày": ghi rõ là NGÀY THỰC TẾ phơi chạy, ngày lọc của thống kê đại lý (A5); (f) khi bỏ phiếu THU "Hoa hồng đại lý" (F5), cột "Hoa hồng đại lý" trong báo cáo doanh thu theo tuyến của admin-accounting.js (đang đọc từ chính các phiếu đó) sẽ về 0: phải đọc từ v_agent_trip_stats. ĐÃ đồng bộ (a), (b), (d), (e) vào dat-ve-erd, ket-ca-erd, phoi-xe-erd, phoi-xe-erd.full-booking ngày 31/10/2026; (c) và (f) là việc ở code. (g) phoi-xe-erd và code CHƯA có quy tắc không tạo / dời phơi vào ngày quá khứ (chủ chốt 31/10/2026, A6): thêm vào phoi-xe-erd (create_trip) và code (createNewTrip, adminSaveTrip, adminBulkCreate), kiểm cả ở hàm DB tạo phơi.
+    %%   (A11) QUYỀN RIÊNG CHO ĐẠI LÝ (chủ chốt 31/10/2026; tên khóa là ĐỀ XUẤT): thêm nhóm "Đại lý" vào PERMISSION_GROUPS với 4 khóa: manage_agents (vào Thiết lập đại lý; thêm / sửa / ngừng / kích hoạt lại), view_agent_stats (vào Thống kê đại lý, xem bản chụp các kỳ), close_agent_period (chốt kỳ; mở lại kỳ KHÔNG thuộc khóa này, chỉ admin gốc, A6), manage_agent_debt (tạo công nợ, ghi tiền nộp, hủy khoản nợ; điều chỉnh công nợ chỉ admin gốc, A7). Khai báo ADMIN_VIEW_PERMS: viewAgentSetup -> [manage_agents], viewAgentStats -> [view_agent_stats, close_agent_period], viewAgentDebt -> [manage_agent_debt] (màn Công nợ đại lý, C9); ghi thì adminRequire(key) ở đầu adminSaveAgent / adminDeleteAgent (đổi thành ngừng) / các hàm chốt kỳ, công nợ, và kiểm lại ở hàm SECURITY DEFINER (A8), không chỉ ẩn nút. Cấp quyền theo cơ chế chung của dự án: HR / admin cấp ở màn Loại nhân viên (employee_type_permissions), KHÔNG seed quyền mặc định; admin gốc luôn có. Cả 4 khóa là khóa trang Admin (kiểm bằng ADMIN_VIEW_PERMS / adminRequire, Auth.hasPermission) nên LUÔN được thi hành; cờ HN_ENFORCE_TICKET_PERMS chỉ áp cho khóa thao tác vé (seat-bank.js) và không liên quan.
+
+    %% ===================== ÁNH XẠ CODE -> DB =====================
+    %%   hn_agents_v1 (HN_AGENTS_KEY) -> agent | id (ag_xxxx) -> agent_id (bảng map) | code -> code | name | phone | note | commissionRate -> commission_rate (đại lý cũ chưa cài = 0) | AgentStore.remove (lọc khỏi mảng) -> agent.is_active = FALSE
+    %%   AgentStore.getRate(id) -> agent.commission_rate; null khi không tìm thấy | readAgentFromForm -> { agent_id, agent_name, agent_commission_rate } ghi vào ticket | seat.agentId / agentName / agentCommissionRate -> ticket.agent_id / agent_name / agent_commission_rate
+    %%   AGENT_STATS_FILTER { agentId, dateFrom, dateTo } -> tham số v_agent_trip_stats | agentStatsRows() -> v_agent_trip_stats | byAgent trong renderAgentStatsView() -> v_agent_stats | r.sold / r.revenue -> seat_count / revenue_amount (r.tickets, vé hold, bỏ; thêm commission_amount) | ngày lọc dateFrom / dateTo (trip.date) -> COALESCE(trip_manifest.trip_date, trip.trip_date)
+    %%   HN_ACCOUNTING_DEBTS_KEY dòng type = Phải thu có partner trùng tên đại lý -> agent_debt (các dòng còn lại: nhà cung cấp, không thuộc ERD này); dòng Phải thu mà tên đối tác không khớp đại lý nào được liệt kê cho kế toán gán đại lý bằng tay trước khi migrate (agent_id NOT NULL), không tự tạo đại lý; created_by của khoản nợ và dòng nộp migrate = admin gốc, paid_at = ngày migrate | totalAmount -> amount_due | paidAmount -> tổng agent_debt_payment (migrate: 1 dòng nộp tổng, method Tiền mặt, ghi chú Migrate) | dueDate -> due_date
+    %%   THỨ TỰ MIGRATE: agent (gán is_active = TRUE) -> map agent_id -> ticket.agent_id (dat-ve-erd B17) -> agent_debt. Kỳ chốt chưa có dữ liệu cũ.
+
+    %% ===================== PHÁT HIỆN TỪ CODE =====================
+    %%   (F1) adminDeleteAgent / AgentStore.remove xoá cứng; vé hold / sold vẫn trỏ agentId đã mất, ticketstaff hiện "(Đại lý đã xoá)" và không chặn xoá đại lý còn vé hold ở phơi chưa chạy. -> A1.
+    %%   (F2) agentStatsRows đếm theo GHẾ (mỗi seat hold / sold +1, nay chỉ sold) nhưng cột gọi là "Số vé"; vé 3 ghế hiện là 3. Giữ cách đếm ghế (ĐÃ CHỐT 31/10/2026: một ghế là một vé, vé nhiều ghế đếm theo ghế, chỉ đếm vé đã bán) nhưng cột trong DB đặt tên seat_count, nhãn màn hình vẫn là "Số vé".
+    %%   (F3) nextCode lấy max(số trong code) + 1: xoá đại lý có mã lớn nhất thì mã đó được cấp lại cho đại lý mới. -> sequence agent_code_seq, A1.
+    %%   (F4) Thống kê đại lý KHÔNG có cột hoa hồng, trong khi admin-accounting.js tính hoa hồng riêng (acctTripCollectionSummary); hai nơi tính cùng một con số bằng hai đoạn code. -> A5, F5.
+    %%   (F5) Phải dùng CHUNG một view cho thống kê đại lý và kế toán (v_agent_trip_stats); kế toán hiện còn sinh phiếu THU "Hoa hồng đại lý" trạng thái Chưa thu theo từng phơi (getVouchers), hướng thu / chi chưa chốt (dat-ve-erd F29). Theo A7 (đã chốt) hoa hồng là phần đại lý ĐƯỢC GIỮ lại khi nộp tiền, không phải một khoản nhà xe thu: khi làm kế toán bỏ phiếu THU "Hoa hồng đại lý" tạo tự động, thay bằng công nợ agent_debt.
+    %%   (F6) Màn Thiết lập / Thống kê đại lý không có phân quyền riêng: vào được trang Admin là xem được cả hai (Auth.canEnterAdmin: admin hoặc loại nhân viên nhóm HR), permissions.js chưa có khóa nào cho đại lý. -> A11.
+    %%   (F7) Sổ công nợ kế toán lưu đối tác bằng TÊN (partner chuỗi, gõ tay), không nối với danh sách đại lý: đổi tên đại lý là mất liên kết. -> agent_debt.agent_id.
+    %%   (F8) acctTripCollectionSummary (admin-accounting.js) tính hoa hồng cho mọi vé đại lý còn hold / sold: dòng "var comm = tk.agentId ? Math.round(...)" phải đổi thành chỉ khi tk.sold, để khớp A3.
+
+    %% ===================== QUYẾT ĐỊNH ĐÃ CHỐT VÀ ĐIỂM CÒN MỞ =====================
+    %%   (C1) [ĐÃ CHỐT 31/10/2026] Hoa hồng CHỈ tính trên vé đã bán (không tính vé hold). A3, F8, A10(b).
+    %%   (C2) [ĐÃ CHỐT 31/10/2026] Đại lý phải nộp = doanh thu - hoa hồng; chỉ có chiều đại lý nợ nhà xe, không có chiều ngược lại. A7.
+    %%   (C3) [ĐÃ CHỐT 31/10/2026] Chốt kỳ yêu cầu phơi đã đóng băng. A6.
+    %%   (C4) [ĐÃ CHỐT 31/10/2026] Ngừng đại lý không chặn, không cảnh báo; nhà xe tất toán vé trước khi ngừng. A1.
+    %%   (C5) [ĐÃ CHỐT 31/10/2026] Có khóa quyền riêng cho đại lý. A11 (tên 4 khóa là đề xuất).
+    %%   (C6) [ĐÃ CHỐT 31/10/2026] Một ghế là một vé: seat_count, nhãn "Số vé", đếm theo ghế như code, CHỈ vé đã bán (xem C10).
+    %%   (C7) [ĐÃ CHỐT 31/10/2026] Ngày thống kê = ngày thực tế phơi chạy (trip_manifest.trip_date, chưa khởi hành thì trip.trip_date), vé đã bán; không dùng ngày bán sold_at. A5.
+    %%   (C8) [ĐÃ CHỐT 31/10/2026] Chốt kỳ linh hoạt: người có quyền chọn kỳ nào thì chốt kỳ đó; chốt nhầm chỉ admin gốc mở lại. Kèm ràng buộc kỹ thuật ĐỀ XUẤT: hai kỳ đã chốt không chồng ngày; kỳ có công nợ đã nộp tiền thì không mở lại được (C12). A6.
+    %%   (C9) [ĐÃ CHỐT 31/10/2026] Màn công nợ đại lý chưa có trong code: đặt thành mục "Công nợ đại lý" trong nhóm Đại lý (khóa manage_agent_debt), thay các dòng Phải thu của đại lý trong sổ công nợ Kế toán.
+    %%   (C10) [ĐÃ CHỐT 31/10/2026] "Số vé" CHỈ tính vé đã bán tới thời điểm thống kê; vé giữ chỗ không tính vào số vé, doanh thu, hoa hồng. Số nợ công nợ sinh từ kỳ không sửa tay (A7).
+    %%   (C11) [ĐÃ CHỐT 31/10/2026] Tỷ lệ hoa hồng chụp lúc ĐẶT vé và giữ nguyên khi vé chuyển sang đã bán (đúng code tsCaptureAgentRate). A3.
+    %%   (C12) [ĐÃ CHỐT 31/10/2026] Kỳ đã có tiền đại lý nộp thì KHÔNG mở lại được; chốt nhầm thì admin gốc ghi điều chỉnh công nợ (có thể âm; không thấp hơn số đã nộp, phần dư hoàn ngoài hệ thống). A6, A7.
+    %%   (C13) [ĐÃ CHỐT 31/10/2026] Chốt kỳ yêu cầu MỌI phơi trong kỳ đã đóng băng (không chỉ phơi có vé đại lý), nên không có vé nào bán thêm vào kỳ đã chốt. Chỉ chốt được kỳ đã qua (date_to < hôm nay) cộng quy tắc không tạo phơi vào quá khứ nên không có phơi nào xuất hiện sau khi chốt; thay cho đề xuất chặn tạo / dời phơi trước đó. A6, A10 (g).
+    %%   (C14) [ĐÃ CHỐT 31/10/2026] Admin gốc được điều chỉnh công nợ đại lý, cả tăng lẫn giảm, qua bảng agent_debt_adjustment; số gốc amount_due không đổi. A7, A11.

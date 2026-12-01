@@ -1,0 +1,78 @@
+erDiagram
+    USERS ||--o| EMPLOYEES : "tai khoan nhan vien"
+    EMPLOYEE_TYPES ||--o{ EMPLOYEES : "phan loai"
+    EMPLOYEE_TYPES ||--o{ EMPLOYEE_TYPE_PERMISSIONS : "duoc gan quyen"
+    PERMISSION_GROUPS ||--o{ PERMISSIONS : "gom quyen"
+    PERMISSIONS ||--o{ EMPLOYEE_TYPE_PERMISSIONS : "duoc cap"
+    USERS ||--o{ EMPLOYEE_TYPE_PERMISSIONS : "nguoi cap quyen"
+
+    USERS ||--o{ ACTIVITY_LOGS : "thuc hien thao tac"
+    RECRUITMENT_POSTS ||--o{ ACTIVITY_LOGS : "bi tac dong (entity=recruitment_post)"
+
+    USERS {
+        bigint id PK
+        string username UK
+        string email
+        string status
+    }
+
+    EMPLOYEES {
+        bigint id PK
+        bigint user_id FK
+        bigint employee_type_id FK
+        string employee_code UK
+        string full_name
+        string status
+    }
+
+    EMPLOYEE_TYPES {
+        bigint id PK
+        string name UK
+        string description
+    }
+
+    PERMISSION_GROUPS {
+        bigint id PK
+        string group_key UK
+        string name
+        string description
+    }
+
+    PERMISSIONS {
+        bigint id PK
+        bigint group_id FK
+        string key UK
+        string name
+        string description
+    }
+
+    EMPLOYEE_TYPE_PERMISSIONS {
+        bigint employee_type_id PK, FK
+        bigint permission_id PK, FK
+        bigint granted_by_user_id FK
+        datetime created_at
+    }
+
+    RECRUITMENT_POSTS {
+        string id PK "rc_xxxx sinh o client"
+        string title "Tieu de"
+        string category "office | driver (Khoi van phong / Lai xe tuyen)"
+        string excerpt "Mo ta ngan tren the bai dang"
+        text content "Noi dung chi tiet, HTML tu CKEditor"
+        text image "Anh bai dang, data URL hoac rong"
+        date date "Ngay dang YYYY-MM-DD"
+        string status "active (hien) | hidden (an) - thay cho co active"
+        boolean featured "Tin noi bat"
+    }
+
+    ACTIVITY_LOGS {
+        bigint id PK
+        bigint user_id FK "nguoi thao tac"
+        string action "create | update | delete"
+        string entity "recruitment_post"
+        string entity_id "tro toi RECRUITMENT_POSTS.id"
+        string summary
+        json before
+        json after
+        datetime created_at
+    }

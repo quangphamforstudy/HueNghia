@@ -1,0 +1,417 @@
+/* Trang Tuyến xe (route) + modal Cập nhật hướng / chọn trạm — theo .rt-table, .chip-editor, .dirs-modal của source cũ (admin.css). */
+
+/* ---------- Bảng tuyến: thu gọn cột ngắn, dồn bề ngang cho cột "Trạm có thể nhận" ---------- */
+.colAbbr {
+  width: 80px;
+  white-space: nowrap;
+}
+/* Tên tuyến luôn 1 dòng (dòng phụ "Loại xe" cũng vậy); cột trạm nhận thêm là cột co giãn, chip tự xuống dòng. */
+.colName {
+  min-width: 210px;
+  white-space: nowrap;
+}
+.colPickup {
+  min-width: 320px;
+}
+.pathLine {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+/* ---------- Chip trạm (bỏ được bằng ×) ---------- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-main);
+}
+.chipX {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.chipX:hover {
+  background: var(--border-gray);
+  color: var(--text-main);
+}
+
+/* ---------- Khung chọn nhiều trạm theo tỉnh (form tuyến, chọn trạm nhận thêm) ---------- */
+.picker {
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+}
+.pickGroup + .pickGroup {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface);
+}
+.pickTitle {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.pickOpt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.pickOpt input {
+  margin: 0;
+  accent-color: var(--red);
+}
+.pickOptOn {
+  border-color: #e0aaa8;
+  background: var(--red-light);
+  color: var(--red);
+}
+
+/* ---------- ▲▼ đổi thứ tự (sort_order) — giống cột Thứ tự trang Trạm xe ---------- */
+.colOrder {
+  width: 1%;
+  white-space: nowrap;
+}
+.ordNo {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 4px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.mv {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+}
+.mv button {
+  width: 16px;
+  height: 11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 8px;
+  line-height: 11px;
+  cursor: pointer;
+}
+.mv button:hover:not(:disabled) {
+  color: var(--text-main);
+}
+.mv button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* ---------- Modal "Cập nhật hướng": mỗi hướng một khung 2 dòng (tên + nút / lộ trình) để vừa modal 760px ---------- */
+.dirList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+.dirRow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+}
+/* Nút dấu tích ở góc phải tiêu đề modal Cập nhật hướng (thay nút "Xong" ở chân modal). */
+.doneBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #b7e4c7;
+  border-radius: 50%;
+  background: #effaf3;
+  color: #15803d;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.doneBtn:hover {
+  border-color: #15803d;
+  background: #dcf5e5;
+}
+.doneBtn:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}
+/* Khu "Thêm hướng mới": tách khỏi danh sách bằng đường kẻ, khung nền đỏ nhạt viền nét đứt. */
+.dirAddSection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-gray);
+}
+.dirNew {
+  border: 1px dashed #e0aaa8;
+  background: #fffafa;
+}
+.dirOff {
+  opacity: 0.7;
+  background: var(--surface-2);
+}
+/*
+ * Dòng trên và dòng lộ trình dùng CHUNG một lưới: cột ▲▼ 16px + 3 cột bằng nhau (gap 12px).
+ * Ô tên hướng chiếm 2 cột đầu (thẳng mép phải với ô Tỉnh đi qua), cụm nút nằm trên cột Tỉnh đến (thẳng mép phải).
+ */
+.dirTop {
+  display: grid;
+  grid-template-columns: 16px repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+}
+.dirName {
+  grid-column: 2 / span 2;
+  min-width: 0;
+}
+.dirActs {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* Lộ trình + dòng thông tin thụt vào bằng cột ▲▼ (16px + 12px) để thẳng mép với ô tên. */
+.dirPath {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  margin-left: 28px;
+}
+.dirCell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dirLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.dirAudit {
+  margin-left: 28px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+/*
+ * Tỉnh đi qua (khi đã có ít nhất 1 tỉnh): khung danh sách theo thứ tự + nút "+" vuông 38px.
+ * Khung 1 tỉnh cao đúng 38px như các ô nhập (viền 1 + đệm 3 + dòng 30 + đệm 3 + viền 1); mỗi tỉnh là một dòng trắng bo góc, cách nhau 4px.
+ */
+.viaBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.viaList {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-height: 140px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--surface-2);
+}
+.viaItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+/* Ô chọn hiện ra khi bấm "+": cách khung danh sách một chút. */
+.viaPick {
+  margin-top: 6px;
+}
+.viaPlus {
+  flex: 0 0 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--red);
+  cursor: pointer;
+}
+.viaPlus:hover:not(:disabled) {
+  border-color: var(--red);
+  background: var(--red-light);
+}
+.viaPlus:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+@media (max-width: 720px) {
+  .dirTop {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .dirName,
+  .dirActs {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .dirPath {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Modal "Chọn trạm — Trạm có thể nhận thêm khách": y như .sp-picker của source cũ (HueNghiaMain admin.css) ---------- */
+/* = .hint-inline của source cũ: 11.5px, đậm 500, màu phụ. */
+.spHint {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text-sub);
+}
+.spList {
+  flex: 1 1 auto;
+  min-height: 140px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--surface);
+  border-radius: var(--ak-radius-md);
+  background: var(--surface-2);
+}
+.spRegion + .spRegion {
+  margin-top: 18px;
+}
+.spLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-sub);
+}
+.spCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--border-gray);
+  color: var(--text-main);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.spGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+.spOpt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+}
+.spOpt:hover {
+  border-color: #b5b7b7;
+}
+.spOpt > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.spOpt input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--red);
+}
+.spOptOn {
+  border-color: #e0aaa8;
+  background: var(--red-light);
+  color: var(--red);
+}
+@media (max-width: 620px) {
+  .spGrid {
+    grid-template-columns: 1fr;
+  }
+}

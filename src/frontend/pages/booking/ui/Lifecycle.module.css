@@ -1,0 +1,321 @@
+/* =========================================================
+   Khởi hành / Re-open / Kết phơi (Đóng băng) / Tiền ứng — các modal mở từ menu "Thao tác" của Zone 2.
+   Bố cục theo modal Xem phơi của bản cũ (ticketstaff.css: manifest-modal, trip-meta-box, denom-grid-table, denom-summary-table):
+   tiêu đề khối 12px in hoa, bảng kẻ ô đủ cạnh, ô lưới 2 dòng (số vé / số tiền). Thang chữ: nhãn 12.5px, nội dung 13px, số dùng chữ đơn cách.
+   Token màu lấy từ AdminKit (.theme) — modal render trong khung BookingLayout nên kế thừa.
+   ========================================================= */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.secTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.scroll {
+  overflow-x: auto;
+}
+
+/* ----- Thông tin chuyến: tuyến + biển số, dưới là 2 cột (kíp xe | mốc thời gian) cách nhau một vạch ----- */
+.tripBox {
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  overflow: hidden;
+}
+.tripHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-gray);
+}
+.tripRoute {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--black);
+}
+.tripPlate {
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.tripCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.tripCol:first-child {
+  border-right: 1px solid var(--border-gray);
+}
+.tripItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 16px;
+  font-size: 13px;
+}
+.tripItem + .tripItem {
+  border-top: 1px solid var(--surface);
+}
+.tripItem > span:first-child {
+  flex: 0 0 auto;
+  color: var(--text-sub);
+  font-weight: 600;
+}
+.tripItem > span:last-child {
+  min-width: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* ----- Bảng ----- */
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tbl th,
+.tbl td {
+  padding: 8px 12px;
+  border: 1px solid var(--border-gray);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: break-word;
+}
+.tbl thead th {
+  background: var(--surface-2);
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-align: center;
+}
+.tbl .c {
+  text-align: center;
+}
+.tbl .r {
+  text-align: right;
+}
+.tbl .nw {
+  white-space: nowrap;
+}
+.tbl .num {
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+.sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-sub);
+}
+.neg {
+  color: #b91c1c;
+}
+.muted {
+  color: var(--text-sub);
+}
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+/* Lưới trạm × mệnh giá: mỗi trạm 2 dòng — số vé (trên) và số tiền (dưới), ô trạm gộp 2 dòng. */
+.grid th,
+.grid td {
+  text-align: center;
+  padding: 6px 10px;
+}
+.grid td.st {
+  min-width: 150px;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+.grid tr.cnt td {
+  background: var(--white);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+}
+.grid tr.amt td {
+  background: #f1f5f9;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.grid tr.cnt td.st {
+  font-family: inherit;
+  font-size: 13px;
+}
+.grid td.zero {
+  color: #64748b;
+  font-weight: 400;
+}
+
+/* Khối tóm tắt: 2 cặp nhãn / giá trị mỗi hàng, 4 cột cố định. */
+.sum {
+  table-layout: fixed;
+}
+.sum td.lab {
+  width: 27%;
+  background: var(--surface-2);
+  font-weight: 600;
+  color: var(--text-main);
+}
+.sum td.val {
+  width: 23%;
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+.sum td.val.txt {
+  font-family: inherit;
+  font-size: 13px;
+}
+.sum tr.grand td {
+  background: var(--surface-2);
+}
+.sum tr.grand td.lab {
+  font-size: 14px;
+  font-weight: 700;
+}
+.sum tr.grand td.val {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--red);
+}
+
+/* ----- Thông báo, nhãn ----- */
+.banner {
+  padding: 9px 14px;
+  border-radius: var(--ak-radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+}
+.bannerFrozen {
+  background: #dbeafe;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+.bannerWarn {
+  background: #ffedd5;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+}
+.bannerBlock {
+  background: var(--red-light);
+  border: 1px solid #f5a5a2;
+  color: #b91c1c;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chipOpen {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.chipClosed {
+  background: var(--surface);
+  color: var(--text-sub);
+}
+.chipPending {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+/* ----- Form trong modal ----- */
+.hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+.fieldErr {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkRow input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--red);
+}
+
+/* Nút phụ trong hàng nút cuối modal (In phơi) — cùng cỡ nút AdminKit. */
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.btnGhost:hover {
+  background: var(--surface-2);
+}
+.btnGhost svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+
+@media (max-width: 720px) {
+  .tripCols {
+    grid-template-columns: 1fr;
+  }
+  .tripCol:first-child {
+    border-right: none;
+    border-bottom: 1px solid var(--border-gray);
+  }
+}

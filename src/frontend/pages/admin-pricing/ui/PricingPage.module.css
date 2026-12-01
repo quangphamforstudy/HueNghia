@@ -1,0 +1,372 @@
+/* Trang Quản lý giá — bố cục theo .pricing-table / .price-badge / .pf-pick của source cũ (HueNghiaMain admin.css),
+   chỉnh lại độ rộng cột cho cân: 3 cột nội dung (Loại xe / Giá, Điểm đi, Điểm đến) chia đều, STT / Thao tác / ô chọn cố định. */
+
+.table {
+  table-layout: fixed;
+  min-width: 980px;
+}
+/* Từ 1440px hiện thêm cột Cập nhật (110px): cộng đúng phần đó để 3 cột nội dung giữ nguyên bề ngang tối thiểu. */
+@media (min-width: 1440px) {
+  .table {
+    min-width: 1090px;
+  }
+}
+.wStt {
+  width: 56px;
+}
+.wRoute {
+  width: 18%;
+}
+.wPrice {
+  width: 24%;
+}
+.wStations {
+  width: auto;
+}
+.wEdit {
+  width: 110px;
+}
+.wActions {
+  width: 112px;
+}
+.wCheck {
+  width: 44px;
+}
+.table td {
+  vertical-align: top;
+}
+
+/* ---------- Ô Loại xe / Giá: mỗi loại xe 1 khối (tên + giá đơn / đôi) ---------- */
+.fares {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fare {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.fare + .fare {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-gray);
+}
+.fareName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  overflow-wrap: break-word;
+}
+.fareLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+/* = .price-badge */
+.badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.badge em {
+  font-family: inherit;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.pendingTag {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fff4e0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a35b00;
+}
+
+/* ---------- Chip trạm trong ô Điểm đi / Điểm đến (= .rt-pickup.chip-editor) + nút "+" ---------- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-main);
+  overflow-wrap: break-word;
+}
+.chipAdd {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px dashed var(--border-gray);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.chipAdd:hover {
+  border-color: var(--red);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+/* ---------- Modal Thêm / Sửa khung giá ---------- */
+/* Ô khoá (Tuyến khi Sửa) giữ font thường — AdminKit cho ô khoá font mono trông thô. */
+.frameForm input:disabled {
+  font-family: inherit;
+}
+.lastEdit {
+  margin-top: 10px;
+}
+
+/* ---------- Lưới chọn trạm trong modal (= .chip-editor.pf-pick + .chip.sp-opt) ---------- */
+.gridHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* = .fld > label của AdminKit (nhãn nằm trong .gridHead nên không ăn rule đó). */
+.gridHead > label:first-child {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.gridCount {
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.pickAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.pickAll input {
+  margin: 0;
+  accent-color: var(--red);
+}
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.pickOpt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--white);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color var(--t-fast, 0.15s),
+    background var(--t-fast, 0.15s);
+}
+.pickOpt:hover {
+  border-color: #b5b7b7;
+}
+.pickText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.pickName,
+.pickSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Ghi chú phụ (đã tắt / đã chọn ở phía bên kia) xuống dòng nhỏ, không cắt mất tên trạm. */
+.pickSub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.pickOpt input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--red);
+}
+/* Đã chọn: viền đỏ + nền đỏ rất nhạt, chữ vẫn màu chữ chính cho dễ đọc. */
+.pickOptOn {
+  border-color: var(--red);
+  background: #fff5f5;
+}
+.pickOptOn .pickName {
+  color: var(--red);
+}
+/* Trạm đã chọn ở phía còn lại (điểm đi ↔ điểm đến): khoá, không tick được. */
+.pickOptOff {
+  border-style: dashed;
+  background: var(--surface-2);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.pickOptOff:hover {
+  border-color: var(--border-gray);
+}
+
+/* ---------- Loại xe và giá trong modal (= .pf-vehicles / .pf-vrow của source cũ): dòng tiêu đề cột + mỗi dòng tick tên loại xe | giá đơn |
+   giá đôi; 2 ô giá cùng bề rộng nên thẳng cột với tiêu đề; các dòng ngăn bằng đường kẻ mảnh trong 1 khung. ---------- */
+.vList {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+}
+.vRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 128px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: var(--white);
+}
+.vRow + .vRow {
+  border-top: 1px solid var(--border-subtle, var(--border-gray));
+}
+.vHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  background: var(--surface-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.vHead > span:first-child {
+  padding-left: 25px; /* thẳng với tên loại xe (ô tick 15px + khoảng 10px) */
+}
+.vHead > span:not(:first-child) {
+  text-align: center;
+}
+/* Ô giá trong dòng: MỘT khung viền mảnh chứa cả số và đuôi ".000đ" (không tách hộp xám), bấm vào thì viền đỏ. */
+.fareWrap {
+  height: 32px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm, 8px);
+  background: var(--white);
+  overflow: hidden;
+  transition: border-color var(--t-fast, 0.15s);
+}
+.fareWrap:focus-within {
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.fareWrap:has(input:disabled) {
+  background: var(--surface-2);
+}
+.vRow .fareInput {
+  width: 100%;
+  min-width: 0;
+  height: 100% !important;
+  padding: 0 2px 0 8px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 700;
+}
+/* Dòng chưa tick: ô giá khoá nhưng giữ font thường (AdminKit cho ô khoá font mono). */
+.vRow .fareInput:disabled {
+  font-family: inherit;
+  font-weight: 600;
+}
+.fareSuffix {
+  padding: 0 10px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.vName {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.vName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vName input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--red);
+}
+.vRowOn .vName {
+  color: var(--red);
+}
+
+@media (max-width: 620px) {
+  .vRow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vName {
+    grid-column: 1 / -1;
+  }
+  .vHead {
+    display: none;
+  }
+  .pickGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,527 @@
+/* =========================================================
+   Trang Kết ca (ERD_KetCa) — tổng kết của MỘT nhân viên từ lần kết ca trước, mở từ menu tài khoản của thanh trên khu Đặt vé.
+   Cỡ chữ cùng thang với trang Lịch sử / Quản lý vé: tiêu đề khối 12px in hoa, nhãn 12.5px, nội dung 13–13.5px; số dùng chữ đơn cách.
+   Token màu lấy từ AdminKit (.theme) do khung BookingLayout gắn sẵn.
+   ========================================================= */
+.page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 28px;
+  background: var(--surface-2);
+}
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ----- Đầu trang ----- */
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--black);
+}
+.head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+.who b {
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+
+/* ----- Khối (thẻ trắng) ----- */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  box-shadow: var(--shadow-xs);
+}
+.cardTitle {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.cardTitle small {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* ----- Thẻ số liệu ----- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  box-shadow: var(--shadow-xs);
+}
+.stat span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.stat b {
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--black);
+}
+.stat small {
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+.statSoft b {
+  color: var(--text-sub);
+}
+
+/* ----- Bảng ----- */
+.scroll {
+  overflow-x: auto;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tbl th,
+.tbl td {
+  padding: 9px 10px;
+  border: 1px solid var(--grid-line);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: break-word;
+}
+.tbl thead th {
+  background: #f8f7f7;
+  color: #1f2937;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+}
+.tbl tfoot td {
+  background: var(--surface-2);
+  font-weight: 800;
+}
+.tbl .c {
+  text-align: center;
+}
+.tbl .r {
+  text-align: right;
+}
+.tbl .num {
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+/* Thanh lọc Lịch sử kết ca: nhãn trên, ô dưới, hai ô ngày cùng rộng + cùng cao 36px với nút Bỏ lọc (căn đáy), cùng kiểu thanh lọc trang Lịch sử. */
+.histFilter {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.histField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 170px;
+}
+.histField label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.histField input {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  color: var(--text-main);
+}
+.histField input:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.histClear {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.histClear:hover:not(:disabled) {
+  border-color: var(--red);
+  background: var(--red-light);
+}
+.histClear:disabled {
+  color: var(--text-sub);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.histErr {
+  margin: -4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+@media (max-width: 520px) {
+  .histField {
+    flex: 1 1 140px;
+    width: auto;
+  }
+}
+
+/* Bảng Lịch sử kết ca: 12 cột chia theo % trong colgroup, chữ nhỏ hơn + tiêu đề / số được phép xuống dòng để vừa khung mà không cuộn ngang. */
+.tbl.hist {
+  table-layout: fixed;
+  font-size: 12px;
+}
+.tbl.hist th,
+.tbl.hist td {
+  padding: 8px 6px;
+  overflow-wrap: anywhere;
+}
+.tbl.hist thead th {
+  font-size: 10.5px;
+  letter-spacing: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+.neg {
+  color: #b91c1c;
+}
+.muted {
+  color: var(--text-sub);
+}
+.empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+
+/* ----- Chi ----- */
+.in {
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  color: var(--text-main);
+}
+.in:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.inErr {
+  border-color: var(--red);
+}
+.rm {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font-size: 14px;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.rm:hover {
+  background: var(--red-light);
+  color: var(--red);
+}
+.addBtn {
+  align-self: flex-start;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.addBtn:hover {
+  background: var(--surface-2);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* ----- Đối soát ----- */
+.rec {
+  display: flex;
+  flex-direction: column;
+}
+.recRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+}
+.recRow > span:first-child {
+  color: var(--text-main);
+}
+.recVal {
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.recSub {
+  padding-left: 14px;
+  font-size: 12.5px;
+}
+.recSub > span:first-child {
+  color: var(--text-sub);
+}
+.recStrong {
+  background: var(--surface-2);
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: var(--ak-radius-sm);
+  border-bottom: none;
+  font-weight: 800;
+}
+.recStrong .recVal {
+  font-size: 15px;
+}
+.req {
+  color: var(--red);
+}
+.inWrap {
+  display: flex;
+  align-items: stretch;
+  width: 190px;
+}
+.inWrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm) 0 0 var(--ak-radius-sm);
+  background: var(--white);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
+}
+.inWrap input:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.inWrap input.inErr {
+  border-color: var(--red);
+}
+.suffix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-left: none;
+  border-radius: 0 var(--ak-radius-sm) var(--ak-radius-sm) 0;
+  background: var(--surface-2);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.fieldErr {
+  margin: 2px 0 0;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+.diff {
+  padding: 10px 14px;
+  border-radius: var(--ak-radius-sm);
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: center;
+}
+.diffIdle {
+  background: var(--surface);
+  color: var(--text-sub);
+}
+.diffOk {
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+.diffWarn {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.note label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.note textarea {
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  font-size: 13.5px;
+  resize: vertical;
+}
+.note textarea:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--red);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-end;
+}
+.submitErr {
+  margin-right: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+.primary {
+  height: 40px;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--ak-radius-md);
+  background: var(--red-gradient);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(124, 28, 36, 0.22);
+}
+.primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ----- Kết thay (admin gốc) ----- */
+.behalf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.behalf select {
+  height: 34px;
+  min-width: 260px;
+  padding: 0 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+}
+.banner {
+  padding: 9px 12px;
+  border-radius: var(--ak-radius-sm);
+  background: #ffedd5;
+  border: 1px solid #fed7aa;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #c2410c;
+}
+.loading {
+  padding: 24px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.error {
+  padding: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,236 @@
+erDiagram
+    %% TRẠNG THÁI: ĐÃ CHỐT ngày 30/10/2026 (chủ duyệt). Chỉ sửa tiếp khi chủ đổi quy trình; bản trước nằm ở các file ket-phoi-erd.truoc-khi-*.mmd.
+    %% SỬA ngày 30/10/2026 (rà soát tiền ứng với ket-ca-erd, bản trước: ket-phoi-erd.truoc-khi-ra-soat-tien-ung.mmd): tiền ứng ĐÃ ĐƯA khóa vĩnh viễn khi đã có dòng nhận lại (bỏ câu 'hai bước' ở O3 vì không làm được); phơi / dòng nhận lại migrate lấy revision 1 làm nền đã đếm (P8e, ket-ca-erd S7, S12).
+    %% LUỒNG TRÊN WEB (đối chiếu nhanh): (1) Khởi hành [assign_depart_reopen]: nhập tiền ứng cho tài xế, CHỤP phần GỐC (trip_part BASE), từ đây khóa ghi vé / tiền. (2) Cần sửa / bán thêm / hoàn: MỞ Re-open [assign_depart_reopen hoặc edit_after_departure]; bán thêm vé mới cần sell_ticket, sửa / hủy / chuyển / hoàn vé đã bán cần edit_after_departure. (3) Đóng Re-open: CHỤP phần chênh (trip_part REOPEN), lặp lại bao nhiêu lần tùy ý. (4) Nhận lại tiền ứng [assign_depart_reopen]: một dòng trip_advance_return, sửa được khi chưa đóng băng (sau đó chỉ admin gốc); tiền ứng đã đưa cũng sửa được khi chưa đóng băng và chưa có nhận lại. (5) ĐÓNG BĂNG = KẾT PHƠI [freeze_trip]: ghi TỔNG THỰC TẾ (trip_closing + trạm / mệnh giá / khách rước đường), khóa VĨNH VIỄN mọi ghi vé và tiền, vé hold còn lại giữ 'chưa thu'. (6) Kết ca của nhân viên (ket-ca-erd.mmd) đếm tiền theo người thao tác, tiền ứng đưa / nhận lại cân ở ca của hai người. (7) Báo cáo nhắc phơi quá 72 giờ chưa đóng băng.
+    %% KẾT PHƠI PHÒNG VÉ (GIAI ĐOẠN 3) — SỬA LẦN 2 ngày 30/10/2026: KẾT PHƠI = ĐÓNG BĂNG (chủ chốt). Bản trước (mỗi phần kết riêng, có nút Kết phơi riêng, status MANIFEST_CLOSED, kết rồi vẫn Re-open): ket-phoi-erd.truoc-khi-gop-dong-bang.mmd. Khớp phoi-xe-erd.mmd (trip_manifest, trip_reopen_event, quy tắc 6), dat-ve-erd.mmd (ticket, ticket_payment B23), ket-ca-erd.mmd (S7).
+    %% SỬA LẦN 3 ngày 30/10/2026 (sau rà soát logic, chủ chốt): (1) sau Đóng băng KHÓA HẲN mọi ghi vé và tiền, kể cả admin gốc, nên không còn 'phát sinh sau giờ chốt' (P1, P5); (2) vé giữ chỗ còn lại giữ nguyên 'chưa thu' (O5); (3) tiền ứng ĐÃ ĐƯA cũng sửa được khi chưa đóng băng (trip_advance_given_log), nhận lại sau đóng băng chỉ admin gốc sửa (P4); (4) TIỀN ĐI THEO VÉ khi chuyển vé liên phơi: transfer_out / transfer_in mang method (P3). Bản trước: ket-phoi-erd.truoc-khi-ra-soat-logic-2.mmd.
+    %% SỬA LẦN 4 ngày 30/10/2026 (rà soát logic lần 2, chủ chốt): (5) sau Khởi hành mọi ghi vé / tiền, KỂ CẢ admin gốc, chỉ làm được TRONG Re-open đang OPEN (dat-ve-erd C13 bỏ ngoại lệ edit_after_departure ngoài Re-open), nên mọi thay đổi nằm đúng ở lần Re-open đã làm ra nó và FINAL_ADJ chỉ còn cho dữ liệu migrate; (6) Đóng băng dùng khóa RIÊNG freeze_trip; (7) có báo cáo nhắc phơi quá hạn chưa đóng băng (P9, không tự đóng); (8) vé đại lý có dòng AGENT riêng ở trạm x mệnh giá và đánh dấu ở danh sách rước đường. Bản trước: ket-phoi-erd.truoc-khi-bo-ngoai-le-re-open.mmd.
+    %% PHẠM VI: Phòng vé (ticketstaff). Kết ca của nhân viên là file riêng ket-ca-erd.mmd; Kết ca Hàng hóa (cargo/ket-ca.html) CHƯA có ERD.
+    %% .
+    %% KẾT PHƠI = ĐÓNG BĂNG = chốt TẤT CẢ nguồn tiền của MỘT PHƠI, một lần, vĩnh viễn (chủ chốt 30/10/2026). Khác với KẾT CA (tổng kết của một nhân viên, ket-ca-erd.mmd). Không còn nút Kết phơi riêng và không còn status MANIFEST_CLOSED: 'đã kết phơi' = trip_manifest.frozen_at IS NOT NULL.
+    %% HAI TẦNG SỐ LIỆU (chủ chốt 30/10/2026, không bỏ tầng nào): (1) TỔNG THỰC TẾ của phơi = trip_closing (+ trip_closing_station, trip_closing_denomination, trip_closing_roadside_guest), ghi lúc Đóng băng; (2) CÁC THAY ĐỔI = trip_part (+ trip_part_station): phần GỐC chụp NGAY LÚC bấm Khởi hành, mỗi lần Đóng Re-open một phần chênh, (phần FINAL_ADJ chỉ có ở dữ liệu migrate, P2). Tổng các phần luôn bằng tổng thực tế (P3).
+    %% BẢNG MỚI: trip_part, trip_part_station, trip_closing, trip_closing_station, trip_closing_denomination, trip_closing_roadside_guest, trip_advance_given_log, trip_advance_return, trip_advance_return_log. BẢNG ĐỌC (chỉ vẽ khung): users, station, trip_manifest, trip_reopen_event, ticket, ticket_payment, activity_logs.
+    %% VÍ DỤ: phơi 10 vé giá 200k, 8 vé đã bán, 2 vé giữ chỗ chưa cọc. Khởi hành -> trip_part GỐC: 10 vé, tổng 2.000k, đã thu 1.600k, chưa thu 400k, tiền mặt 1.600k. Re-open thu nốt 2 vé giữ chỗ bằng tiền mặt, Đóng Re-open -> trip_part REOPEN: 0 vé, tổng 0, đã thu +400k, chưa thu -400k, tiền mặt +400k, settled 2 vé / 400k. Đóng băng -> trip_closing: 10 vé, tổng 2.000k, đã thu 2.000k, chưa thu 0, tiền mặt 2.000k (= gốc + các phần chênh). Phần chưa thu ở lúc khởi hành vẫn giữ nguyên ở phần gốc, tổng thực tế mới là con số cuối.
+    %% Code (bản demo localStorage, CÒN MÔ HÌNH CŨ, phải đổi theo ERD này): ticketstaff-manifest-core.js (tsConfirmTripClosing, tsGetPendingShiftParts, hn_ts_trip_closings_v1 -> bỏ; manifest.original và event.*Added đã là trip_part GỐC / REOPEN; tsFreezeManifest + manifest.frozenDenom đã gần là trip_closing), ticketstaff-manifest-ui.js (nút 'Kết phơi' openTripClosingModal, 'Xem kết phơi' openTripClosingHistory -> gộp vào nút Đóng băng #manifestFreezeBtn / Xem phơi), ticketstaff.html (#tripClosingModal -> bỏ). CÒN LỆCH ERD: (1) bỏ nút Kết phơi riêng, nút Đóng băng làm đúng việc P6, bỏ status MANIFEST_CLOSED; (2) nút Khởi hành chưa kiểm khóa assign_depart_reopen; (3) ô nhập tiền ứng nhận lại còn nằm trong hộp Kết phơi, phải tách thành nút / hộp thoại 'Nhận lại tiền ứng' riêng, cho SỬA khi chưa đóng băng (P4); (4) vé đại lý chưa chuyển sang không có dòng thu (P3); (5) phần GỐC lấy từ bản chụp lúc Khởi hành (đúng), nhưng phải bổ sung phần chênh âm (chưa thu giảm) cho mỗi lần Đóng Re-open; (6) trip_closing_denomination / roadside_guest hiện nằm ở manifest.frozenDenom và roadsideList; (7) trigger khóa ghi ticket / trip_seat / seat_cancellation / ticket_payment khi frozen_at có giá trị, cho mọi tài khoản; (8) transfer_out / transfer_in phải ghi method, chia theo tỷ lệ đã thu ròng từng method nếu vé nguồn thu cả hai; (9) sửa tiền ứng đã đưa (advance_revision, trip_advance_given_log) và admin gốc sửa nhận lại sau đóng băng; (10) permissions.js thêm khóa freeze_trip, bỏ 'Đóng băng / Kết phơi' khỏi nhãn assign_depart_reopen, đổi nhãn edit_after_departure; (11) bỏ ngoại lệ miễn khóa của edit_after_departure ngoài Re-open (permissions.js canEditAfterDeparture và mọi nơi dùng nó): khóa này chỉ còn cho MỞ Re-open và sửa / hủy / chuyển / hoàn vé đã bán trong Re-open; (12) báo cáo nhắc phơi chưa đóng băng (P9).
+    %% .
+    %% QUY TẮC
+    %%   (P1) AI, KHI NÀO KẾT PHƠI = ĐÓNG BĂNG: nhân viên có khóa freeze_trip (khóa RIÊNG, chủ chốt 30/10/2026; nhãn permissions.js 'Đóng băng / Kết phơi'; admin gốc luôn có), bất kỳ phơi nào, không phụ thuộc ai tạo phơi hay ai bấm Khởi hành. Điều kiện: phơi đã khởi hành (có trip_manifest), frozen_at IS NULL, không có Re-open đang OPEN. Một thao tác duy nhất, MỘT LẦN, VĨNH VIỄN: sau đó không Re-open, không có nút mở lại, không ai ghi vé hay tiền; chỉ tiền ứng còn sửa được và chỉ admin gốc sửa nhận lại (P4). Từ Khởi hành tới Đóng băng phơi được Re-open bao nhiêu lần cũng được. Vé đã khóa ghi từ lúc Khởi hành (dat-ve-erd B12): sau Khởi hành mọi ghi vé / ghế / tiền, KỂ CẢ admin gốc và người có edit_after_departure, chỉ làm được TRONG một lần Re-open đang OPEN (chủ chốt 30/10/2026; dat-ve-erd C13 đã bỏ ngoại lệ ngoài Re-open); Đóng băng KHÓA HẲN mọi ghi ticket, trip_seat, seat_cancellation, ticket_payment cho MỌI tài khoản, kể cả người có edit_after_departure và admin gốc (chủ chốt 30/10/2026; trigger kiểm frozen_at, không còn ngoại lệ nào): muốn sửa vé hay hoàn tiền phải mở Re-open và làm TRƯỚC khi Đóng băng. Vé giữ chỗ còn lại giữ nguyên 'chưa thu' (O5).
+    %%   (P2) CÁC PHẦN = CÁC THAY ĐỔI (trip_part): do chính các hàm Khởi hành, Đóng Re-open, Đóng băng ghi trong CÙNG giao dịch của chúng (client không INSERT). part_type = BASE (phần gốc, chụp ngay lúc Khởi hành, mỗi phơi đúng một dòng), REOPEN (mỗi lần Re-open ĐÓNG đúng một dòng, chụp lúc Đóng Re-open), FINAL_ADJ (tối đa một dòng; CHỈ dành cho DỮ LIỆU MIGRATE (P8), khi tổng cũ lệch tổng các phần; với dữ liệu mới mọi ghi sau khởi hành nằm trong Re-open nên A(lúc đóng băng) luôn bằng tổng các phần, nếu không thì fn_freeze_trip BÁO LỖI thay vì tự điều chỉnh). reopen_event_id NOT NULL khi và chỉ khi part_type = REOPEN. UNIQUE (trip_id) WHERE part_type = 'BASE'; UNIQUE (trip_id) WHERE part_type = 'FINAL_ADJ'; UNIQUE (reopen_event_id) WHERE reopen_event_id IS NOT NULL. Lần Re-open đang OPEN chưa có dòng (số liệu đang đổi); màn Xem phơi hiện số tạm tính sống.
+    %%   (P3) CÁCH TÍNH (chủ chốt 30/10/2026: số thực tế, đúng giá). Gọi A(t) = số liệu của CẢ PHƠI tính SỐNG từ ticket + ticket_payment tại thời điểm t, trong server (client không gửi số): ticket_count, passenger_count = vé hold + sold (số ghế cho passenger_count); total_amount = giá trị vé hold + sold; paid_amount = giá trị vé sold; unpaid_amount = giá trị vé hold (chỉ hiển thị); cash_amount, transfer_amount = SUM(deposit + payment + transfer_in - refund - transfer_out) theo method của các ticket_payment của vé thuộc phơi (ticket.trip_id) có paid_at <= t. TIỀN ĐI THEO VÉ (chủ chốt 30/10/2026): transfer_out / transfer_in mang method của tiền được chuyển (dat-ve-erd B23 đã sửa), nên chuyển vé đã bán từ phơi A sang phơi B làm cash / transfer của A giảm và của B tăng đúng số chuyển, dù tiền vật lý nằm ở quầy bán lúc đầu; trong cùng một phơi cặp chuyển triệt tiêu nhau (GỒM cả cọc vé hold nên cash + transfer có thể khác paid_amount; có thể ÂM); station_ticket_count = số vé guest_type khác 'Rước đường'; roadside_passenger_count = số ghế vé 'Rước đường'. VÉ ĐẠI LÝ (agent_id) KHÔNG có dòng ticket_payment (đại lý tự thu, nộp công nợ, ket-ca-erd O3) nên không vào cash / transfer; chủ chốt 30/10/2026: vé đại lý VẪN giữ giá nhưng KHÔNG tính doanh thu phơi, nên LOẠI khỏi total_amount, paid_amount, unpaid_amount và chỉ hiện ở agent_ticket_count, agent_amount (unit_price x số ghế); ticket_count, passenger_count vẫn gồm vé đại lý vì xe vẫn chở khách.
+    %%       PHẦN CHỤP tại thời điểm t_k = A(t_k) - (tổng các phần đã chụp trước đó của phơi). Phần GỐC = A(lúc Khởi hành), nên chưa thu 400k lúc khởi hành giữ nguyên ở phần gốc. Phần REOPEN / FINAL_ADJ là phần CHÊNH nên cột nào cũng có thể ÂM hoặc 0 (vd vé giữ chỗ được thu nốt: paid +400k, unpaid -400k, total 0). Cách chia này làm các phần cộng lại luôn bằng A(thời điểm chụp cuối) mà KHÔNG cần ticket.reopen_event_id hay ticket_payment.reopen_event_id để quyết định phần; mọi thay đổi giữa hai lần chụp nằm vào phần chụp kế tiếp; vì sau khởi hành chỉ ghi được trong Re-open (P1) nên mỗi thay đổi nằm đúng ở lần Re-open đã làm ra nó. settled_ticket_count, settled_amount (chỉ phần REOPEN, chỉ hiển thị) = vé giữ chỗ từ trước được thu nốt trong lần Re-open đó (ticket.settled_reopen_event_id = reopen_event_id, dat-ve-erd). Theo trạm bán: trip_part_station (selling_station_id, cùng cách chia, vé hold + sold, không gồm vé đại lý).
+    %%       TỔNG THỰC TẾ trip_closing = A(closed_at), tính lại một lần lúc Đóng băng, KHÔNG cộng dồn từ phần. Trigger cuối giao dịch Đóng băng kiểm: mỗi cột số của trip_closing = SUM cùng cột của mọi trip_part của phơi (đã gồm FINAL_ADJ), và SUM(trip_part_station) khớp trip_closing_station. Mệnh giá và khách rước đường chỉ có ở tầng tổng: trip_closing_denomination (trạm x mệnh giá, số ghế, tiền; mỗi vé vào ĐÚNG MỘT category theo thứ tự: vé đại lý (agent_id) -> AGENT (chỉ số ghế và giá trị, KHÔNG cộng vào total / paid, để các dòng FARE + ROADSIDE + FREE cộng khớp total_amount); guest_type = Rước đường -> ROADSIDE; unit_price = 0 -> FREE (dat-ve-erd B2: vé miễn phí cũ = sold 0đ); còn lại -> FARE) và trip_closing_roadside_guest (khách rước đường của vé ĐẠI LÝ vẫn liệt kê vì là hành khách thật, đánh dấu is_agent_ticket = TRUE và amount của dòng đó không cộng vào tổng tiền), chụp từ vé hold + sold lúc Đóng băng (thay manifest.frozenDenom, roadsideList). Thống kê theo người bán KHÔNG chụp: đọc sống từ ticket.sold_by và kết ca.
+    %%       Quan hệ với kết ca: cash_amount / transfer_amount của phơi gồm cọc, kết ca (ket-ca-erd S3) tính cọc TIỀN MẶT vào ca người thu nên phần tiền mặt của phơi và của các kết ca khớp nhau, chỉ cọc CHUYỂN KHOẢN còn lệch (phơi có, kết ca không). Chuyển vé liên phơi (tiền đi theo vé) cũng làm cash của phơi lệch tiền mặt thật ở ca người thu, vì kết ca không đếm transfer_* (ket-ca-erd S3); đây là chủ ý.
+    %%   (P4) TIỀN ỨNG CHO TÀI XẾ (chủ chốt 30/10/2026; nhận lại tách khỏi Kết phơi; SỬA ĐƯỢC khi phơi chưa đóng băng, chủ chốt cùng ngày): nhân viên có assign_depart_reopen đưa tài xế ứng trước (phòng xăng xe), nhập lúc Khởi hành vào trip_manifest.advance_amount (nhãn 'Tiền ứng cho tài xế'; chỉ người có assign_depart_reopen được Khởi hành và nhập ô này). Đây KHÔNG phải khoản chi: nếu không phát sinh gì thì tài xế giao lại đủ khi tới B. NHẬN LẠI = thao tác riêng 'Nhận lại tiền ứng' trên phơi, tạo MỘT dòng trip_advance_return (UNIQUE trip_id): chỉ khi advance_amount > 0, phơi đã khởi hành, người bấm có assign_depart_reopen, returned_amount trong 0..advance_amount, trả thiếu thì BẮT BUỘC shortfall_reason (xăng...); phần thiếu = chi thực của phơi, công ty chịu, không trừ vào ca ai. Nhận lần đầu làm được ở mọi lúc sau khởi hành (kể cả phơi đã đóng băng), không phụ thuộc Đóng băng và Đóng băng không đòi phải nhận lại trước.
+    %%       SỬA NHẬN LẠI: khi trip_manifest.frozen_at IS NULL, người nhận (received_by) hoặc admin gốc sửa returned_amount, shortfall_reason, note (xem O2); SAU ĐÓNG BĂNG chỉ admin gốc sửa được (chủ chốt 30/10/2026). Mỗi lần sửa tăng revision, ghi một dòng trip_advance_return_log, activity_logs action = edit_trip_advance; log bất biến (trigger). SỬA TIỀN ỨNG ĐÃ ĐƯA (chủ chốt 30/10/2026): khi frozen_at IS NULL và CHƯA có dòng trip_advance_return (O3), người bấm Khởi hành (trip_manifest.created_by) hoặc admin gốc sửa trip_manifest.advance_amount; mỗi lần sửa tăng trip_manifest.advance_revision, ghi một dòng trip_advance_given_log, activity_logs action = edit_trip_advance_given; phần chênh của given rơi vào ca kế tiếp của created_by (ket-ca-erd S7). Khoản đã đưa và khoản nhận lại được tính vào kết ca của hai người liên quan (ket-ca-erd S7, S7a): bước nhận / sửa chỉ GHI vào trip_advance_return; nếu ca của người nhận đã đếm số cũ thì phần CHÊNH (có thể âm) rơi vào ca kế tiếp của người nhận, không sửa ca đã chốt. Khóa sửa trip_manifest.advance_amount VĨNH VIỄN từ khi đã có dòng trip_advance_return, kể cả admin gốc (O3).
+    %%   (P5) BẤT BIẾN: trip_part, trip_part_station, trip_closing và 3 bảng con KHÔNG UPDATE, KHÔNG DELETE (trigger chặn). KHÔNG có bảng điều chỉnh và KHÔNG có 'phát sinh sau giờ chốt': sau Đóng băng không ai ghi vé hay tiền được nữa (P1) nên tổng thực tế là số cuối cùng (dat-ve-erd C15 đã chốt theo đó). Chỉ tiền ứng sửa được (P4): trip_manifest.advance_amount khi chưa đóng băng và chưa có nhận lại; trip_advance_return khi chưa đóng băng, sau đó chỉ admin gốc; mọi phiên bản nằm ở trip_advance_given_log và trip_advance_return_log.
+    %%   (P6) CÁC GIAO DỊCH GHI SỐ (SECURITY DEFINER, client không INSERT thẳng; người thao tác lấy từ phiên đăng nhập; khóa dòng trip FOR UPDATE): fn_depart_trip (Khởi hành, phoi-xe-erd) ghi trip_manifest + trip_part BASE + trip_part_station; fn_close_reopen (Đóng Re-open) đóng lần Re-open + ghi trip_part REOPEN + trip_part_station; fn_freeze_trip (Đóng băng = Kết phơi) kiểm quyền freeze_trip và điều kiện P1, tính A(now) rồi so với tổng các phần (chênh thì BÁO LỖI, không tự điều chỉnh, P2), ghi trip_closing + 3 bảng con, đặt trip_manifest.frozen_at = trip_closing.closed_at, frozen_by = closed_by, ghi activity_logs (action = freeze, đã có trong danh sách đề xuất ở phoi-xe-erd). Các hàm ghi tiền, bán, hủy, hoàn, sửa vé của dat-ve-erd khóa dòng trip chế độ FOR SHARE để không chen vào giữa lúc chụp (nếu không, dòng tiền có paid_at <= t nhưng commit sau sẽ lọt khỏi số đã chụp). Từ chối nếu phơi đã đóng băng, còn Re-open OPEN, hoặc người bấm không có quyền (tương ứng tsCanFreezeManifest trong code).
+    %%   (P7) BÁO CÁO ĐỌC: 'Xem phơi' trước Đóng băng = các trip_part đến lúc này + dòng 'tạm tính' A(now) sống (gồm Re-open đang mở). Sau Đóng băng = trip_closing + 3 bảng con + toàn bộ trip_part (lịch sử thay đổi) + tiền ứng đã đưa / nhận lại (đọc sống từ trip_manifest.advance_amount, trip_advance_return).
+    %%   (P8) MIGRATE hn_ts_manifests_v1, hn_ts_shift_closings_v1 (phần nhân viên ở ket-ca-erd S12): (a) mỗi manifest cũ -> trip_part BASE: manifest.original (ticketCount, passengerCount, totalAmount, paidAmount, unpaidAmount, cashAmount, transferAmount, stationTicketCount, roadsidePassengerCount, stationBreakdown) , captured_by = users.user_id của manifest.createdBy (không map được -> admin gốc), captured_at = created_at, station_id = trạm chính của người đó lúc khởi hành (thiếu thì trạm hệ thống Admin); (b) mỗi lần Re-open đã CLOSED -> trip_part REOPEN từ event.*Added (ticketsAdded, passengersAdded, amountAdded, cashAdded, transferAdded, paidAdded, unpaidAdded, stationTicketAdded, roadsidePassengerAdded, stationBreakdown, settledTickets, settledAmount), captured_by = closed_by, captured_at = closed_at; (c) manifest đã đóng băng (frozenAt) -> trip_closing (đây là nơi duy nhất dùng FINAL_ADJ): closed_by = frozenBy (map như trên), closed_at = frozenAt, số liệu = A(thời điểm migrate) tính từ vé và tiền đã migrate (P3), trip_closing_denomination từ manifest.frozenDenom, trip_closing_roadside_guest từ roadsideList; nếu A lệch tổng BASE + REOPEN (vd dữ liệu cũ bị sửa sau đóng băng, hoặc thiếu phần) thì tạo thêm MỘT trip_part FINAL_ADJ bằng đúng phần lệch để tổng các phần khớp trip_closing; phơi chưa đóng băng chỉ có trip_part; (d) hn_ts_trip_closings_v1 (dữ liệu demo của mô hình kết phần, ngày 30/10) bỏ; hn_ts_shift_closings_v1 không còn tạo dòng phơi (kết phơi nay là Đóng băng); (e) advanceAmount -> trip_manifest.advance_amount (advance_revision = 1, kèm một dòng trip_advance_given_log revision 1; phơi tạo trước mốc shift_closing_start_at coi như đã đếm revision 1, ket-ca-erd S7, S12); mỗi phơi cũ có advance_amount > 0 tạo một dòng trip_advance_return với returned_amount = advance_amount (bản cũ chưa ghi nhận tiền nhận lại), received_by = người kết ca cũ của phần gốc (map như trên), received_at = time, revision = 1, kèm một dòng trip_advance_return_log revision 1, và coi như đã tính vào kết ca ở revision 1 (trước mốc, ket-ca-erd S12); sửa sau mốc chỉ ghi phần chênh so với revision 1.
+    %%   (P9) NHẮC PHƠI QUÊN ĐÓNG BĂNG (chủ chốt 30/10/2026): phơi nào không ai bấm Đóng băng thì Re-open vẫn mở được mãi và tổng thực tế không bao giờ được chốt, nên có BÁO CÁO 'phơi đã khởi hành quá N giờ chưa đóng băng' cho người có freeze_trip và admin gốc. CHỈ NHẮC: không tự đóng băng, không đổi dữ liệu, không bảng mới. N = cài đặt trip_freeze_remind_hours (app_settings), 72 [CHỦ CHỐT 30/10/2026]. Tính từ trip_manifest.created_at; phơi đang có Re-open OPEN vẫn nằm trong báo cáo.
+    %% .
+    %% ĐIỂM NỐI VỚI SƠ ĐỒ KHÁC (làm cùng giai đoạn):
+    %%   trip_manifest (phoi-xe-erd.mmd): status CHỈ còn DEPARTED | REOPEN | REOPEN_CLOSED (KHÔNG thêm MANIFEST_CLOSED); frozen_at / frozen_by đã có = lần Kết phơi; advance_amount (code đã có). Các cột orig_* (trip_manifest) và *_added (trip_reopen_event) mà phoi-xe-erd dự định thêm sau được THAY bằng trip_part (đã chốt 30/10/2026).
+    %%   ticket (dat-ve-erd.mmd): dùng settled_reopen_event_id, selling_station_id, guest_type, agent_id; không cần thêm cột. ticket_payment: transfer_out / transfer_in nay mang method (B23 sửa 30/10/2026, tiền đi theo vé). dat-ve-erd B12 / C13 / C15: frozen_at khóa hẳn ghi vé và tiền cho mọi tài khoản; C13 bỏ ngoại lệ edit_after_departure ngoài Re-open. Các hàm bán, thu, hủy, hoàn lấy khóa dòng trip FOR SHARE (P6); dat-ve-erd C15 chốt theo P5. dat-ve-erd quy tắc khóa ghi vé (B12): bỏ MANIFEST_CLOSED khỏi danh sách trạng thái.
+    %%   ket-ca-erd.mmd: shift_closing_advance cả dòng given và returned có thêm revision, amount là phần CHÊNH (S7, S7a), vì tiền ứng đã đưa và nhận lại đều sửa được.
+    %%   activity_logs (so-do-er-nhat-ky-v3.1.mermaid, CHƯA sửa file đó): action cần thêm freeze (đã đề xuất ở phoi-xe-erd), receive_trip_advance, edit_trip_advance, edit_trip_advance_given. Chỉ mục: trip_advance_given_log UNIQUE (trip_id, revision); trip_part (trip_id), trip_closing UNIQUE (trip_id), (closed_by, closed_at), trip_advance_return_log (trip_advance_return_id, revision).
+    %%   permissions.js: THÊM khóa freeze_trip (nhãn 'Đóng băng / Kết phơi', nhóm Phơi xe); nhãn assign_depart_reopen bỏ 'Đóng băng / Kết phơi' (còn '… / Khách ngoài phơi'); edit_after_departure đổi nhãn thành 'Mở Re-open và sửa / hủy / chuyển / hoàn vé đã bán TRONG Re-open (không còn miễn khóa sau khởi hành)'. [CHỦ CHỐT 30/10/2026] edit_after_departure = MỞ Re-open + sửa / hủy / chuyển / hoàn vé đã bán trong Re-open; assign_depart_reopen = MỞ Re-open + bán thêm vé mới, KHÔNG hoàn tiền. dat-ve-erd C13 đã sửa theo.
+    %% .
+    %% CÒN MỞ, MẶC ĐỊNH ĐÃ ĐẶT (chủ xác nhận khi duyệt):
+    %%   (O1) Phơi đã đóng băng mà chưa có dòng trip_advance_return thì báo cáo phơi hiện 'chưa nhận lại tiền ứng' (không chặn Đóng băng, không tự đặt bằng 0); khoản given đã trừ ở ca người khởi hành vẫn nằm đó cho tới khi có người nhận lại. Nhận lần đầu sau Đóng băng vẫn được.
+    %%   (O2) Người sửa nhận lại tiền ứng: người nhận (received_by) và admin gốc khi chưa đóng băng, sau đóng băng chỉ admin gốc [CHỦ CHỐT 30/10/2026 phần sau đóng băng]; vì người nhận là người đang cầm tiền mặt và chịu chênh ở ca của mình. Người sửa tiền ứng ĐÃ ĐƯA: người bấm Khởi hành (created_by) và admin gốc [MẶC ĐỊNH, chủ chưa nói]. Người khác có assign_depart_reopen chỉ xem.
+    %%   (O3) [CHỦ CHỐT 30/10/2026] Tiền ứng ĐÃ ĐƯA sửa được khi chưa đóng băng, NHƯNG khóa khi đã có dòng trip_advance_return (returned_amount phải nằm trong 0..advance_amount và lý do thiếu phụ thuộc số đã ứng). KHÓA VĨNH VIỄN, kể cả admin gốc: dòng nhận lại không xóa được (UNIQUE, có log bất biến) nên điều kiện 'chưa có dòng trip_advance_return' không bao giờ đúng trở lại, và sửa returned_amount không mở khóa được số đã đưa. Gõ nhầm số đã đưa sau khi đã nhận lại thì KHÔNG sửa được số đã đưa; sai số xử lý bằng ô Chi ở kết ca sau (giống sau đóng băng), nên màn 'Nhận lại tiền ứng' phải hiện rõ số đã ứng để người nhận kiểm trước khi lưu. Code hiện chỉ gán advanceAmount lúc khởi hành.
+    %%   (O4) [CHỦ CHỐT 30/10/2026] Phơi đã đóng băng KHÓA HẲN: không mở lại, không ai ghi vé hay tiền, kể cả admin gốc. Sai sót phát hiện sau đó chỉ sửa được ở tiền ứng (P4); mọi thứ khác không có đường sửa trong hệ thống. Nếu cần 'mở lại phơi' có kiểm soát thì phải thêm bảng và quy tắc riêng, chưa vẽ.
+    %%   (O5) [CHỦ CHỐT 30/10/2026] Vé giữ chỗ (hold) còn lại lúc Khởi hành và lúc Đóng băng giữ nguyên 'chưa thu': Đóng băng không chặn, không cảnh báo, không tự hủy; giá trị nằm ở unpaid_amount (chỉ hiển thị). Vì sau Đóng băng khóa hẳn nên vé hold đó không ai thu nốt hay hủy được nữa, muốn xử lý phải làm trước khi Đóng băng (qua Re-open).
+
+    trip_manifest ||--o{ trip_part : "các thay đổi của phơi: phần gốc lúc Khởi hành + mỗi lần Đóng Re-open (+ điều chỉnh lúc Đóng băng)"
+    trip_reopen_event |o--o| trip_part : "chỉ part_type = REOPEN có giá trị; mỗi lần Re-open tối đa 1 phần"
+    trip_part ||--o{ trip_part_station : "chênh theo trạm bán"
+    station ||--o{ trip_part_station : "trạm bán (selling_station_id)"
+    users ||--o{ trip_part : "người chụp (bấm Khởi hành / Đóng Re-open / Đóng băng)"
+    station ||--o{ trip_part : "trạm của người chụp lúc chụp"
+    trip_manifest ||--o| trip_closing : "TỔNG THỰC TẾ, ghi một lần lúc Đóng băng (= Kết phơi)"
+    users ||--o{ trip_closing : "người Đóng băng / Kết phơi (bất kỳ ai có quyền)"
+    station ||--o{ trip_closing : "trạm của người Đóng băng (chụp lúc kết)"
+    trip_closing ||--o{ trip_closing_station : "tổng theo trạm bán"
+    station ||--o{ trip_closing_station : "trạm bán"
+    trip_closing ||--o{ trip_closing_denomination : "trạm x mệnh giá"
+    station ||--o{ trip_closing_denomination : "trạm bán"
+    trip_closing ||--o{ trip_closing_roadside_guest : "danh sách khách rước đường"
+    trip_manifest ||--o{ trip_reopen_event : "các lần Re-open"
+    trip_manifest ||--o| trip_advance_return : "nhận lại tiền ứng, tối đa 1 dòng mỗi phơi (P4)"
+    trip_manifest ||--o{ trip_advance_given_log : "mỗi phiên bản tiền ứng ĐÃ ĐƯA một dòng (kể cả bản đầu lúc Khởi hành)"
+    trip_advance_return ||--o{ trip_advance_return_log : "mỗi phiên bản nhận lại một dòng (kể cả bản đầu)"
+    users ||--o{ trip_advance_return : "người nhận lại tiền ứng"
+    station ||--o{ trip_advance_return : "trạm của người nhận lại (chụp lúc nhận)"
+    ticket ||--o{ ticket_payment : "tiền của vé (dat-ve-erd B23)"
+
+    trip_part {
+        bigint trip_part_id PK
+        bigint trip_id FK "NOT NULL, trip_manifest.trip_id"
+        varchar part_type "NOT NULL; BASE | REOPEN | FINAL_ADJ (P2; FINAL_ADJ chỉ cho dữ liệu migrate); UNIQUE (trip_id) WHERE BASE; UNIQUE (trip_id) WHERE FINAL_ADJ"
+        bigint reopen_event_id FK "nullable; NOT NULL khi và chỉ khi part_type = REOPEN; UNIQUE WHERE NOT NULL"
+        uuid captured_by FK "NOT NULL, users.user_id; người bấm Khởi hành (BASE), Đóng Re-open (REOPEN) hoặc Đóng băng (FINAL_ADJ)"
+        bigint station_id FK "NOT NULL; trạm của người chụp lúc chụp; admin gốc = trạm hệ thống Admin"
+        timestamptz captured_at "NOT NULL; clock_timestamp(); mốc cắt t_k: ticket_payment.paid_at <= captured_at thì tính vào A(t_k) (P3)"
+        int ticket_count "NOT NULL; BASE = A(t0); REOPEN / FINAL_ADJ = phần CHÊNH, có thể âm (P3)"
+        int passenger_count "NOT NULL; như trên"
+        int total_amount "NOT NULL; giá trị vé hold + sold, KHÔNG gồm vé đại lý; phần chênh có thể âm"
+        int paid_amount "NOT NULL; giá trị vé sold, KHÔNG gồm vé đại lý; vé giữ chỗ được thu nốt thì paid +, unpaid -"
+        int unpaid_amount "NOT NULL DEFAULT 0; giá trị vé hold, KHÔNG gồm vé đại lý, chỉ hiển thị"
+        int agent_ticket_count "NOT NULL DEFAULT 0; số vé đại lý, chỉ hiển thị (P3)"
+        int agent_amount "NOT NULL DEFAULT 0; giá trị vé đại lý (unit_price x số ghế), KHÔNG nằm trong total / paid / unpaid, đại lý tự thu"
+        int cash_amount "NOT NULL; thu ròng Tiền mặt theo ticket_payment (gồm cọc vé hold); phần chênh có thể âm"
+        int transfer_amount "NOT NULL; thu ròng Chuyển khoản; phần chênh có thể âm"
+        int station_ticket_count "NOT NULL DEFAULT 0; vé guest_type khác Rước đường"
+        int roadside_passenger_count "NOT NULL DEFAULT 0; số ghế vé Rước đường"
+        int settled_ticket_count "NOT NULL DEFAULT 0; chỉ REOPEN: vé giữ chỗ từ trước được thu nốt trong lần Re-open này (chỉ hiển thị)"
+        int settled_amount "NOT NULL DEFAULT 0; chỉ REOPEN: giá trị các vé đó (chỉ hiển thị)"
+    }
+
+    trip_part_station {
+        bigint trip_part_station_id PK
+        bigint trip_part_id FK "NOT NULL; UNIQUE (trip_part_id, station_id)"
+        bigint station_id FK "NOT NULL; ticket.selling_station_id"
+        int ticket_count "NOT NULL; vé hold + sold bán tại trạm, KHÔNG gồm vé đại lý; phần chênh có thể âm"
+        int passenger_count "NOT NULL"
+        int amount "NOT NULL; tiền vé hold + sold của trạm"
+    }
+
+    trip_closing {
+        bigint trip_closing_id PK
+        bigint trip_id FK "NOT NULL, UNIQUE, trip_manifest.trip_id: mỗi phơi kết đúng một lần (P1)"
+        uuid closed_by FK "NOT NULL, users.user_id; = trip_manifest.frozen_by; không liên quan người tạo phơi / người khởi hành"
+        bigint station_id FK "NOT NULL; trạm của người Đóng băng lúc kết; admin gốc = trạm hệ thống Admin"
+        timestamptz closed_at "NOT NULL; = trip_manifest.frozen_at; mốc cắt của A(closed_at)"
+        int ticket_count "NOT NULL; TỔNG THỰC TẾ của cả phơi = A(closed_at) = SUM trip_part (P3)"
+        int passenger_count "NOT NULL"
+        int total_amount "NOT NULL; tiền vé hold + sold của cả phơi, KHÔNG gồm vé đại lý"
+        int paid_amount "NOT NULL; giá trị vé sold, KHÔNG gồm vé đại lý"
+        int unpaid_amount "NOT NULL DEFAULT 0; giá trị vé còn hold, KHÔNG gồm vé đại lý, chỉ hiển thị"
+        int agent_ticket_count "NOT NULL DEFAULT 0; chỉ hiển thị (P3)"
+        int agent_amount "NOT NULL DEFAULT 0; chỉ hiển thị (P3)"
+        int cash_amount "NOT NULL; thu ròng Tiền mặt của cả phơi theo ticket_payment (gồm cọc vé hold)"
+        int transfer_amount "NOT NULL; thu ròng Chuyển khoản của cả phơi"
+        int station_ticket_count "NOT NULL DEFAULT 0"
+        int roadside_passenger_count "NOT NULL DEFAULT 0"
+        text note "nullable, ghi chú của người Đóng băng"
+    }
+
+    trip_closing_station {
+        bigint trip_closing_station_id PK
+        bigint trip_closing_id FK "NOT NULL; UNIQUE (trip_closing_id, station_id); luôn đủ các trạm đang cấu hình của phơi, kể cả trạm chưa phát sinh vé (ghi 0)"
+        bigint station_id FK "NOT NULL; ticket.selling_station_id"
+        int ticket_count "NOT NULL; vé hold + sold, KHÔNG gồm vé đại lý"
+        int passenger_count "NOT NULL"
+        int amount "NOT NULL"
+    }
+
+    trip_closing_denomination {
+        bigint trip_closing_denomination_id PK
+        bigint trip_closing_id FK "NOT NULL"
+        bigint station_id FK "NOT NULL; trạm bán"
+        varchar category "NOT NULL; FARE (vé theo mệnh giá) | ROADSIDE (khách Rước đường) | FREE (unit_price = 0) | AGENT (vé đại lý, chỉ hiển thị, không cộng vào total_amount); thứ tự ưu tiên ở P3"
+        int unit_price "nullable; NOT NULL khi category = FARE (giá một ghế); UNIQUE (trip_closing_id, station_id, category, unit_price) coi NULL như một giá trị"
+        int seat_count "NOT NULL"
+        int amount "NOT NULL"
+    }
+
+    trip_closing_roadside_guest {
+        bigint trip_closing_roadside_guest_id PK
+        bigint trip_closing_id FK "NOT NULL"
+        varchar customer_name "chụp ticket.customer_name; có thể trống"
+        varchar phone "chụp ticket.phone"
+        varchar first_stop "chụp ticket.first_stop"
+        varchar last_stop "chụp ticket.last_stop"
+        varchar pickup_location "điểm rước hiển thị (cùng thứ tự ưu tiên getHistoryStopsDisplay)"
+        int seat_count "NOT NULL; số khách của vé"
+        varchar seat_codes "mã ghế, vd A1, A2"
+        int amount "NOT NULL; tiền vé; dòng is_agent_ticket = TRUE không cộng vào tổng tiền"
+        boolean is_agent_ticket "NOT NULL DEFAULT FALSE; vé có agent_id (đại lý tự thu, P3)"
+    }
+
+    trip_advance_return {
+        bigint trip_advance_return_id PK
+        bigint trip_id FK "NOT NULL, UNIQUE, trip_manifest.trip_id (P4)"
+        uuid received_by FK "NOT NULL, users.user_id; có assign_depart_reopen lúc nhận; nhận dòng returned ở kết ca (ket-ca-erd S7)"
+        bigint station_id FK "NOT NULL; trạm của người nhận lại lúc nhận; admin gốc = trạm hệ thống Admin"
+        timestamptz received_at "NOT NULL; clock_timestamp(); lần nhận đầu"
+        int advance_amount "NOT NULL; chép từ trip_manifest.advance_amount lúc nhận, > 0"
+        int returned_amount "NOT NULL; CHECK 0 <= trả <= advance_amount; SỐ HIỆN HÀNH (bản mới nhất); tiền ứng tài xế giao lại"
+        text shortfall_reason "nullable; BẮT BUỘC khi returned_amount < advance_amount (xăng...)"
+        text note "nullable"
+        int revision "NOT NULL DEFAULT 1; tăng mỗi lần sửa (P4); kết ca đếm phần chênh theo revision (ket-ca-erd S7)"
+        timestamptz updated_at "nullable; lần sửa gần nhất"
+        uuid updated_by FK "nullable, users.user_id; người sửa gần nhất (received_by hoặc admin gốc khi chưa đóng băng; sau đóng băng chỉ admin gốc, O2)"
+    }
+
+    trip_advance_return_log {
+        bigint trip_advance_return_log_id PK
+        bigint trip_advance_return_id FK "NOT NULL; UNIQUE (trip_advance_return_id, revision)"
+        int revision "NOT NULL; 1 = bản đầu"
+        int returned_amount "NOT NULL; số của phiên bản này"
+        text shortfall_reason "nullable"
+        text note "nullable"
+        uuid changed_by FK "NOT NULL, users.user_id"
+        bigint station_id FK "NOT NULL; trạm của người thao tác lúc đó"
+        timestamptz changed_at "NOT NULL; clock_timestamp(); bất biến (trigger chặn UPDATE, DELETE)"
+    }
+
+    trip_advance_given_log {
+        bigint trip_advance_given_log_id PK
+        bigint trip_id FK "NOT NULL, trip_manifest.trip_id; UNIQUE (trip_id, revision)"
+        int revision "NOT NULL; 1 = bản lúc Khởi hành (ghi cả khi advance_amount = 0)"
+        int advance_amount "NOT NULL; số tiền ứng ĐÃ ĐƯA của phiên bản này"
+        uuid changed_by FK "NOT NULL, users.user_id; người Khởi hành (bản 1) hoặc người sửa (created_by / admin gốc)"
+        bigint station_id FK "NOT NULL; trạm của người thao tác lúc đó"
+        timestamptz changed_at "NOT NULL; clock_timestamp(); bất biến (trigger chặn UPDATE, DELETE)"
+    }
+
+    users {
+        uuid user_id PK "khung; bảng đầy đủ ở so-do-er-nhan-su-v3.1.mermaid"
+    }
+
+    station {
+        bigint station_id PK "khung; bảng đầy đủ ở station-erd.mmd; có 1 dòng hệ thống Admin"
+    }
+
+    trip_manifest {
+        bigint trip_id PK, FK "khung 1-1 với trip; bảng đầy đủ ở phoi-xe-erd.mmd"
+        varchar status "DEPARTED | REOPEN | REOPEN_CLOSED; KHÔNG có MANIFEST_CLOSED (P1)"
+        uuid created_by FK "người bấm Khởi hành, cũng là người đưa tiền ứng; KHÔNG quyết định ai Đóng băng"
+        int advance_amount "NOT NULL DEFAULT 0; tiền ứng cho tài xế nhập lúc khởi hành, số HIỆN HÀNH (P4, O3)"
+        int advance_revision "NOT NULL DEFAULT 1; tăng mỗi lần sửa advance_amount; kết ca đếm phần chênh theo revision (ket-ca-erd S7)"
+        timestamptz frozen_at "nullable; có giá trị = ĐÃ KẾT PHƠI (= trip_closing.closed_at)"
+        uuid frozen_by FK "nullable, users.user_id; = trip_closing.closed_by"
+    }
+
+    trip_reopen_event {
+        bigint reopen_event_id PK "khung; bảng đầy đủ ở phoi-xe-erd.mmd"
+        bigint trip_id FK
+        varchar status "OPEN | CLOSED; Đóng Re-open (CLOSED) ghi trip_part REOPEN"
+    }
+
+    ticket {
+        bigint ticket_id PK "khung; bảng đầy đủ ở dat-ve-erd.mmd"
+        bigint trip_id FK
+        varchar status "hold | sold | cancelled | transferred"
+        int unit_price "giá 1 ghế"
+        bigint agent_id FK "khung: NULL = vé thường; có giá trị = vé đại lý, loại khỏi doanh thu phơi (P3)"
+        bigint selling_station_id FK "trạm chịu doanh số, chia trip_part_station / trip_closing_station"
+        varchar guest_type "Khách trạm | Trung chuyển | Rước đường"
+        bigint settled_reopen_event_id FK "thu tiền lúc Re-open nào; dùng cho settled_* (P3)"
+    }
+
+    ticket_payment {
+        bigint payment_id PK "khung; bảng đầy đủ ở dat-ve-erd.mmd (B23)"
+        bigint ticket_id FK
+        varchar kind "deposit | payment | refund | transfer_out | transfer_in"
+        int amount
+        varchar method "Tiền mặt | Chuyển khoản; NOT NULL với mọi kind; transfer_* mang method của tiền được chuyển (B23 sửa 30/10/2026)"
+        timestamptz paid_at "so với captured_at / closed_at (P3)"
+    }
+
+    activity_logs {
+        bigint activity_id PK "khung; bảng đầy đủ ở so-do-er-nhat-ky-v3.1.mermaid"
+        varchar action "thêm freeze, receive_trip_advance, edit_trip_advance, edit_trip_advance_given"
+    }

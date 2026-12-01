@@ -1,0 +1,42 @@
+.box {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.box > input:first-child {
+  width: 100%;
+  padding-right: 30px;
+}
+.btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.btn svg {
+  width: 16px;
+  height: 16px;
+}
+.native {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}

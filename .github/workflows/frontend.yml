@@ -1,0 +1,57 @@
+# CI cho frontend (src/frontend): typecheck + lint + unit test + build, và kiểm thử E2E bằng Playwright.
+# E2E giả lập toàn bộ /api trong trình duyệt nên không cần backend hay cơ sở dữ liệu.
+name: Frontend
+
+on:
+  push:
+    paths:
+      - 'src/frontend/**'
+      - '.github/workflows/frontend.yml'
+  pull_request:
+    paths:
+      - 'src/frontend/**'
+      - '.github/workflows/frontend.yml'
+
+defaults:
+  run:
+    working-directory: src/frontend
+
+jobs:
+  check:
+    name: Typecheck, lint, unit test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Cùng phiên bản với web.Dockerfile (node:24-slim).
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # --retries=1: test lỗi được chạy lại 1 lần; qua ở lần 2 thì báo "flaky" (kèm trace) thay vì làm đỏ CI — vẫn phải điều tra.
+      - run: npx playwright test --forbid-only --retries=1 --reporter=github,list
+      # Luôn lưu nếu có trace (test lỗi, kể cả test flaky đã qua ở lần chạy lại); không có thì bỏ qua.
+      - name: Lưu trace của test lỗi / flaky
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: src/frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

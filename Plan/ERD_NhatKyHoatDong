@@ -1,0 +1,262 @@
+erDiagram
+    %% ===== NHẬT KÝ ĐĂNG NHẬP — BẢN v4.2, 31/10/2026 =====
+    %% Dựa trên code: src/auth/auth-log.js, src/auth/session.js, src/pages/login/login.js, admin-accounts.js, và so-do-er-nhat-ky-v4.1 / so-do-er-nhan-su-v3.1.
+    %% PHẠM VI: CHỈ đăng nhập. KHÔNG ghi hoạt động ĐĂNG NHẬP vào activity_logs: đăng nhập dùng riêng user_sessions và auth_events.
+    %%   HAI CƠ CHẾ KHÁC NHAU (chủ chốt 31/10/2026, phương án B): (1) nhật ký ĐĂNG NHẬP = user_sessions + auth_events, thuộc file này; (2) nhật ký THAO TÁC NGHIỆP VỤ = activity_logs, VẪN GIỮ và do từng module tự quyết định có dùng hay không
+    %%   (vd ERD_DaiLy A4 vẫn ghi activity_logs cho thêm / sửa đại lý, kỳ chốt, công nợ; ERD_KeToan K14 chọn không dùng, lưu vết ngay trên dòng). File này KHÔNG sở hữu và KHÔNG định nghĩa bảng activity_logs; không ghi gì của phần đăng nhập vào đó.
+    %% File này sở hữu 4 bảng: user_devices, user_sessions, auth_events, app_settings (chỉ tham số đăng nhập). users chỉ là KHUNG (có 2 cột khóa nhập sai). permissions cũng chỉ là KHUNG (các khóa quyền của phần đăng nhập, bảng thật ở file nhân sự).
+    %% ----------
+    %% THAY ĐỔI SO VỚI v4.1 (chủ yêu cầu 31/10/2026):
+    %%   1. BỎ HẲN cơ chế duyệt đăng nhập thiết bị thứ hai: xóa bảng login_approvals, xóa 3 tham số duyệt (approval_valid_minutes, approval_reject_cooldown_minutes, max_pending_approvals_per_user), bỏ lý do kết thúc phiên device_replaced.
+    %%   2. THAY BẰNG quy tắc cứng: tài khoản đang có phiên sống ở một thiết bị thì KHÔNG đăng nhập được từ thiết bị khác, bất kể ai (kể cả admin gốc). Đăng nhập bị từ chối, ghi auth_events login_blocked (reason = session_active_other_device).
+    %%      Muốn vào bằng thiết bị khác phải đợi phiên kia kết thúc (tự đăng xuất, đóng hết tab, idle, hết hạn) hoặc nhờ admin có quyền revoke_sessions thu hồi phiên.
+    %%   3. Khóa quyền approve_devices (Duyệt đăng nhập và chặn thiết bị) đổi thành manage_devices (Chặn và mở chặn thiết bị) vì không còn việc duyệt. Việc chặn thiết bị vẫn giữ nguyên.
+    %%   4. Bỏ các tab Chờ duyệt và Lịch sử duyệt khỏi giao diện; bỏ mục DUYỆT; bỏ yêu cầu phải có từ hai admin gốc vì lý do duyệt (vẫn nên có hai để đá phiên của nhau, xem ghi chú vận hành).
+    %%   5. Giữ nguyên: khóa nhập sai (5 lần, khóa đến khi admin mở, không đá phiên đang sống), tự đăng xuất khi đóng hết tab, một thiết bị là một trình duyệt, quyền view_activity_logs và revoke_sessions.
+    %% ----------
+    %% ĐÁP ỨNG YÊU CẦU:
+    %%   1. Biết ai đăng nhập lúc mấy giờ bằng thiết bị gì: mỗi lần đăng nhập thành công là MỘT dòng user_sessions
+    %%      (created_at = giờ đăng nhập, revoked_at = giờ kết thúc, device_id nối user_devices.label và platform, ip). Nhật ký đăng nhập = user_sessions JOIN user_devices JOIN users.
+    %%   2. Một phiên chỉ gắn MỘT thiết bị: user_sessions.device_id NOT NULL và không bao giờ đổi (trigger chặn UPDATE device_id).
+    %%      Mỗi request gửi kèm cookie mã thiết bị, server băm rồi so với user_devices.device_token_hash của phiên; lệch thì từ chối. Token phiên bị mang sang trình duyệt khác không dùng được.
+    %%   3. Mỗi tài khoản chỉ có MỘT phiên sống: chỉ mục duy nhất user_sessions (user_id) WHERE revoked_at IS NULL. Kết hợp với điểm 2: tại một thời điểm một tài khoản chỉ được dùng trên MỘT thiết bị.
+    %%      Một tài khoản VẪN được dùng nhiều thiết bị, nhưng lần lượt, không đồng thời: thiết bị sau chỉ vào được khi phiên của thiết bị trước đã kết thúc.
+    %%   4. KHÔNG CHO ĐĂNG NHẬP Ở THIẾT BỊ KHÁC KHI PHIÊN ĐANG SỐNG (v4.2, thay cho duyệt thiết bị thứ hai): đăng nhập đúng mật khẩu từ thiết bị khác khi tài khoản còn phiên sống thì bị TỪ CHỐI, không cấp phiên, không có đường duyệt.
+    %%      MỤC ĐÍCH: tránh nội gián dùng chung hoặc chiếm dùng tài khoản đang có người làm. Người biết mật khẩu không đè lên được phiên đang sống; mỗi lần thử để lại auth_events login_blocked (IP, user_agent, thiết bị xin, phiên đang chặn) làm vết điều tra.
+    %%      Câu báo cho người đăng nhập chỉ nói chung chung "tài khoản đang đăng nhập ở thiết bị khác"; KHÔNG nói tên thiết bị, IP hay giờ của phiên đang sống.
+    %%      Không có ngoại lệ: admin gốc cũng bị chặn như mọi tài khoản.
+    %%      Lần đăng nhập ĐẦU TIÊN của tài khoản, hoặc đăng nhập khi tài khoản không còn phiên sống nào, vào thẳng.
+    %%      Đăng nhập lại ở CÙNG thiết bị đang có phiên sống (vd mất cookie phiên) vẫn được: tạo phiên mới, đóng phiên cũ với revoke_reason = relogin.
+    %%      GIỚI HẠN ĐÃ BIẾT: (a) lúc chủ tài khoản không có phiên sống (đã thoát, hết hạn) thì người biết mật khẩu vào thẳng, kể cả từ thiết bị lạ; cơ chế chỉ chặn việc chiếm dùng khi phiên đang sống.
+    %%      (b) Ngược lại, kẻ vào trước sẽ chặn chính chủ: chính chủ quay lại bằng thiết bị khác bị từ chối cho đến khi phiên kẻ kia kết thúc hoặc admin đá. Chính chủ quay lại đúng thiết bị cũ thì đăng nhập lại (relogin) và đá kẻ kia ra. Vết nằm ở auth_events login_blocked; xử lý: admin đá phiên rồi đổi mật khẩu hoặc khóa thủ công.
+    %%      (c) Người mất thiết bị đang có phiên sống (máy hỏng, hết pin, bỏ quên) phải đợi idle_timeout_minutes (60 phút) hoặc nhờ admin đá phiên.
+    %%   5. Một thiết bị mở được nhiều tab hoặc trang trình duyệt: các tab cùng trình duyệt dùng CHUNG một cookie token phiên và một cookie mã thiết bị, nên là cùng một phiên.
+    %%      KHÔNG có bảng tab, KHÔNG ghi mỗi lần mở tab (chủ xác nhận 31/10/2026) để khỏi phình dữ liệu. Các tab nhận token mới qua cookie chung khi relogin nên không bị đá.
+    %%   THIẾT BỊ = MỖI TRÌNH DUYỆT (chủ xác nhận 31/10/2026): web không đọc được máy vật lý. Chrome và Edge trên cùng một máy là hai thiết bị; xóa cookie thì thành thiết bị mới; cửa sổ ẩn danh cũng là thiết bị mới.
+    %%      Hệ quả của quy tắc mới: người đổi trình duyệt (hoặc xóa cookie, mở cửa sổ ẩn danh) trong lúc phiên cũ còn sống sẽ bị chặn như thiết bị khác, cho đến khi phiên cũ kết thúc.
+    %%      Vì vậy việc chặn thiết bị trên web chỉ có tác dụng yếu (cơ chế gây khó, không phải ràng buộc phần cứng).
+    %%   COOKIE: token phiên là session cookie (httpOnly, Secure, SameSite, KHÔNG đặt Max-Age, mất khi đóng trình duyệt). Cookie mã thiết bị thời hạn dài. Ứng dụng di động: lưu cả hai trong secure storage, không có cơ chế đóng tab, chỉ dựa vào idle_timeout_minutes.
+    %%   MỘT TRÌNH DUYỆT DÙNG CHO NHIỀU TÀI KHOẢN: cookie mã thiết bị được TÁI SỬ DỤNG, không cấp lại khi đổi tài khoản. Mỗi tài khoản có một dòng user_devices riêng nhưng cùng device_token_hash (nên UNIQUE là (user_id, device_token_hash)).
+    %%      Truy vấn các dòng user_devices cùng device_token_hash cho biết những tài khoản nào đã dùng chung một trình duyệt.
+    %%      B đăng nhập trên trình duyệt đang có phiên của A: B có phiên sống riêng nên vào được; cookie phiên của A bị ghi đè nhưng phiên của A KHÔNG bị thu hồi (phiên sống chỉ admin đá, hoặc kết thúc tự nhiên bằng idle_timeout, expired, browser_closed). Phiên đó thành phiên MỒ CÔI.
+    %%      Trong lúc phiên mồ côi còn sống, A đăng nhập bằng trình duyệt khác bị chặn (session_active_other_device); A đăng nhập lại trên đúng trình duyệt đó thì relogin. Phiên mồ côi không còn nhận last_seen_at nên thường tự hết sau idle_timeout_minutes.
+    %%      Chặn thiết bị chỉ áp dụng cho cặp (tài khoản, thiết bị): chặn trình duyệt với A không chặn trình duyệt đó với B.
+    %% ----------
+    %% AI ĐƯỢC THAO TÁC (ý nghĩa từng khóa quyền ở mục QUYỀN CỦA PHẦN ĐĂNG NHẬP ngay dưới):
+    %%   Xem nhật ký đăng nhập (tab Đăng nhập, tab Sự kiện) ...... quyền view_activity_logs (giữ tên cũ để khỏi vỡ code; có thể đổi tên sau)
+    %%   Chặn, mở chặn thiết bị (tab Thiết bị) ................... quyền manage_devices hoặc admin gốc (v4.1 là approve_devices)
+    %%   Thu hồi (đá) phiên ...................................... quyền revoke_sessions; phiên của admin gốc và của nhóm được bảo vệ (HR) theo quy tắc m của file nhân sự (người có revoke_sessions thường không thu hồi được). Đây là cách trực tiếp để giải phóng một tài khoản đang bị giữ ở thiết bị khác; phiên cũng kết thúc khi admin khóa thủ công, chặn thiết bị, đổi mật khẩu hoặc tên tài khoản.
+    %%   Mở khóa nhập sai ........................................ quyền manage_accounts (theo file nhân sự); tài khoản nhóm được bảo vệ (HR) chỉ admin gốc mở; tài khoản admin gốc chỉ admin gốc khác mở
+    %%   Tham số app_settings .................................... chỉ admin gốc
+    %%   auth_events ............................................. chỉ ghi thêm (API); chỉ admin gốc dọn quá hạn
+    %% ----------
+    %% QUYỀN CỦA PHẦN ĐĂNG NHẬP. Các khóa nằm trong bảng permissions của file nhân sự (nhóm hr_system); file này khai báo ý nghĩa và vẽ KHUNG permissions bên dưới.
+    %%   view_activity_logs = Xem nhật ký đăng nhập
+    %%     Được: xem tab Đăng nhập (user_sessions JOIN user_devices JOIN users) và tab Sự kiện (auth_events) của MỌI tài khoản; lọc; thấy phiên nào đang hoạt động, kể cả phiên mồ côi; thấy các lần bị chặn vì phiên ở thiết bị khác.
+    %%     Không được: thu hồi phiên, mở khóa, chặn thiết bị. Chỉ xem. API không bao giờ trả token_hash và device_token_hash ra giao diện.
+    %%   revoke_sessions = Thu hồi (đá) phiên của người dùng
+    %%     Được: thu hồi một phiên đang sống (revoked_at = now(), revoke_reason = admin_revoke, revoked_by = người thao tác, bắt buộc). Dùng được cho cả phiên mồ côi.
+    %%     Một chỗ bấm duy nhất: nút Thu hồi trên dòng đang hoạt động ở tab Đăng nhập, nên người bấm cần CẢ HAI khóa revoke_sessions và view_activity_logs (không có cột Phiên đang sống ở Nhân sự > Tài khoản). Người trực phải được tick cả hai.
+    %%     Giới hạn: không đá phiên của chính mình (dùng Đăng xuất); phiên của admin gốc và nhóm được bảo vệ (HR) theo quy tắc m của file nhân sự.
+    %%     Hệ quả: tài khoản vừa bị đá không còn phiên sống nên đăng nhập lại ở BẤT KỲ thiết bị nào (kể cả thiết bị vừa bị đá) được ngay. Đá phiên KHÔNG khóa tài khoản: muốn chặn người đó vào lại thì khóa thủ công (manage_accounts) hoặc chặn thiết bị (manage_devices).
+    %%   manage_devices = Chặn và mở chặn thiết bị (đổi tên từ approve_devices ở v4.1, bỏ phần duyệt)
+    %%     Được: xem tab Thiết bị; chặn (bắt buộc ghi chú) và mở chặn thiết bị. Chặn thiết bị đang có phiên sống thì phiên đó kết thúc với revoke_reason = device_blocked.
+    %%   manage_accounts (đã có từ v3.1): Mở khóa nhập sai và khóa thủ công tài khoản.
+    %%   BẢNG KHÓA QUYỀN CỦA PHẦN ĐĂNG NHẬP (v4.2; đây là bốn dòng seed cần có trong permissions của file nhân sự, group_key = hr_system):
+    %%     key                 | label (nhãn tick)                    | protects_holder | Cho phép làm gì
+    %%     view_activity_logs  | Xem nhật ký đăng nhập                | false           | xem tab Đăng nhập, tab Sự kiện của mọi tài khoản; chỉ xem
+    %%     revoke_sessions     | Thu hồi (đá) phiên của người dùng    | false           | thu hồi phiên đang sống (admin_revoke, kể cả phiên mồ côi); không tự đá chính mình; không đá được admin gốc và nhóm HR
+    %%     manage_devices      | Chặn và mở chặn thiết bị             | false           | chặn, mở chặn thiết bị; xem tab Thiết bị
+    %%     manage_accounts     | Quản lý tài khoản                    | true            | mở khóa nhập sai, khóa và mở khóa thủ công, đổi mật khẩu (theo file nhân sự)
+    %%     Không có khóa riêng cho mở khóa nhập sai (dùng manage_accounts) và không có khóa cho tham số app_settings (chỉ admin gốc, không qua quyền).
+    %%     Khóa approve_devices của v3.1 và v4.1 BỎ khỏi danh mục; loại nhân viên nào đang được tick approve_devices thì chuyển sang manage_devices khi nâng cấp (xem mục ĐỒNG BỘ).
+    %%   Tách xem và đá có chủ đích: người giám sát chỉ cấp view_activity_logs; người trực cấp thêm revoke_sessions. Admin gốc (users.is_root) luôn có đủ, không cần dòng trong employee_type_permissions.
+    %%   Quyền hiệu lực = quyền của LOẠI nhân viên hiện tại (users -> employees -> employee_types -> employee_type_permissions -> permissions), tính lúc dùng; must_change_password = true thì chưa dùng được quyền nào. Không có quyền riêng từng người.
+    %% ----------
+    %% KHÓA NHẬP SAI (chủ xác nhận 31/10/2026; giữ nguyên từ v4.1):
+    %%   Mỗi lần sai mật khẩu của một tên tồn tại: UPDATE users SET failed_login_count = failed_login_count + 1 (một câu lệnh nguyên tử, không cần khóa dòng); khi đếm chạm failed_login_limit (5) thì cùng câu lệnh đặt failed_login_locked_at = now().
+    %%   Đã khóa thì ngừng tăng đếm, vẫn ghi auth_events login_failed. KHÔNG có cửa sổ thời gian và KHÔNG tự mở: khóa kéo dài cho đến khi admin mở (đặt failed_login_count = 0, failed_login_locked_at = NULL, ghi auth_events account_unlocked với detail.by).
+    %%   Bộ đếm về 0 khi đăng nhập đúng mật khẩu và tài khoản không bị khóa (làm ngay sau bước 2, trước các bước thiết bị và phiên, nên dù sau đó bị chặn vì phiên đang sống ở thiết bị khác thì đếm vẫn về 0).
+    %%   Khóa này chỉ chặn đăng nhập MỚI, kể cả nhập đúng mật khẩu. NÓ KHÔNG ĐÁ PHIÊN ĐANG SỐNG và kiểm tra mỗi request của phiên KHÔNG xét failed_login_locked_at: người đang làm việc không bị ảnh hưởng khi có người khác gõ sai mật khẩu tài khoản của họ.
+    %%      Hệ quả chấp nhận: nếu phiên của họ kết thúc (đóng trình duyệt, hết hạn...) trong lúc tài khoản đang bị khóa thì họ phải chờ admin mở khóa mới đăng nhập lại được. Một người gõ sai 5 lần có thể khóa tài khoản của đồng nghiệp; vết để điều tra nằm ở auth_events (IP, user_agent, thiết bị).
+    %%   NGOẠI LỆ ADMIN GỐC (chủ xác nhận 31/10/2026): với users.is_root = true, khóa nhập sai TỰ HẾT sau root_failed_lock_minutes (15 phút) kể từ failed_login_locked_at, để nội gián không khóa hết admin gốc rồi làm tê liệt việc mở khóa và đá phiên.
+    %%      Khi đăng nhập, nếu quá hạn thì coi như không khóa: đặt failed_login_count = 0, failed_login_locked_at = NULL (ghi auth_events account_unlocked, detail.by = NULL, detail.reason = root_auto_unlock). Admin gốc khác vẫn mở tay được trước hạn. Mọi tài khoản không phải admin gốc vẫn khóa đến khi admin mở.
+    %%   Khóa thủ công (is_active = false) và nhân viên nghỉ (employee_status) là khác: hai trường hợp đó VẪN thu hồi phiên đang sống (revoke_reason = account_locked hoặc employee_status).
+    %% ----------
+    %% LUỒNG ĐĂNG NHẬP (một giao dịch, khóa dòng users bằng SELECT FOR UPDATE ngay sau khi mật khẩu đúng):
+    %%   1. Sai tên: ghi auth_events login_failed (user_id NULL). Sai mật khẩu của tên tồn tại: tăng failed_login_count như mục KHÓA NHẬP SAI và ghi auth_events login_failed (detail.count, detail.locked = true khi vừa bị khóa).
+    %%   2. Mật khẩu đúng nhưng tài khoản bị khóa (nhân viên nghỉ, khóa thủ công, khóa nhập sai): auth_events login_blocked, detail.reason = employee_locked, manual_locked, failed_login_locked.
+    %%      Nếu không bị khóa: đặt failed_login_count = 0.
+    %%   3. Tìm hoặc tạo user_devices theo cookie mã thiết bị (cookie có sẵn thì dùng lại token; tạo status = active). Dòng thiết bị được tạo ngay cả khi lần đăng nhập này bị chặn ở bước 5, để có sổ thiết bị đã thử vào. Thiết bị blocked: login_blocked, detail.reason = device_blocked.
+    %%   4. Đánh dấu phiên đã kết thúc tự nhiên (bước này PHẢI chạy trước bước 5). Với phiên sống của tài khoản, tính ba mốc: expires_at (expired), last_seen_at + idle_timeout_minutes (idle_timeout), closing_at + close_grace_seconds nếu closing_at khác NULL (browser_closed).
+    %%      Mốc nào đến SỚM NHẤT mà đã qua now() thì quyết định revoke_reason; revoked_at = expires_at, = last_seen_at, hoặc = closing_at tương ứng. Không ghi auth_events (user_sessions đã là bản ghi).
+    %%   5. Xét phiên đang sống của tài khoản (sau bước 4):
+    %%        a. Không có: đi thẳng bước 6.
+    %%        b. Có, CÙNG thiết bị: đi bước 6 (phiên cũ đóng với relogin). Server chỉ lưu băm token nên không thể trả lại token của phiên cũ; bắt buộc cấp token mới.
+    %%           Trường hợp này xảy ra khi trình duyệt mất cookie phiên (đóng trình duyệt, xóa cookie, hoặc phiên mồ côi do tài khoản khác đăng nhập đè); mở thêm tab khi cookie còn thì đã đăng nhập sẵn, không qua bước này.
+    %%        c. Có, KHÁC thiết bị: TỪ CHỐI, không cấp phiên. Ghi auth_events login_blocked, detail.reason = session_active_other_device, session_id = phiên đang chặn, device_id = thiết bị đang xin. Không ngoại lệ nào (kể cả admin gốc), không có đường duyệt.
+    %%           Trả về giao diện câu chung chung (xem điểm 4 mục ĐÁP ỨNG YÊU CẦU), không lộ thông tin phiên đang sống.
+    %%   6. Cấp phiên: thu hồi phiên còn sống của CÙNG thiết bị với revoke_reason = relogin (nếu có); tạo user_sessions mới (expires_at = created_at + session_hours); cập nhật user_devices.last_seen_at, last_ip.
+    %%   Đăng nhập thành công và các lần kết thúc phiên KHÔNG ghi auth_events: dòng user_sessions đã là bản ghi (tránh ghi đôi).
+    %%   Chỉ mục duy nhất ở điểm 3 mục ĐÁP ỨNG YÊU CẦU là lưới an toàn cho tình huống hai đăng nhập chạy cùng lúc (bị vi phạm thì coi như bước 5c); luồng trên mới là nơi quyết định.
+    %% ----------
+    %% GIẢI PHÓNG TÀI KHOẢN KHI BỊ GIỮ Ở THIẾT BỊ KHÁC (thay cho mục DUYỆT của v4.1): không có yêu cầu, không có trạng thái chờ; mỗi lần đăng nhập bị chặn chỉ là một dòng auth_events. Các cách để thiết bị khác vào được:
+    %%     1. Người dùng tự đăng xuất ở thiết bị đang giữ (logout).
+    %%     2. Đóng hết tab ở thiết bị đang giữ, quá close_grace_seconds (browser_closed).
+    %%     3. Đợi hết idle_timeout_minutes (idle_timeout) hoặc session_hours (expired).
+    %%     4. Admin có revoke_sessions bấm Thu hồi (admin_revoke, ghi revoked_by).
+    %%   Vì không còn bước duyệt nên không còn việc phải liên lạc được một admin duyệt lúc nửa đêm; thay vào đó cần ít nhất một người có revoke_sessions liên lạc được cho trường hợp khẩn.
+    %%   Ghi chú vận hành: phiên của admin gốc chỉ admin gốc khác đá được (quy tắc m), nên vẫn NÊN có từ hai admin gốc; nếu chỉ có một và phiên của người đó bị giữ ở máy hỏng thì chỉ còn cách chờ idle_timeout hoặc chạy script trực tiếp trên DB.
+    %% ----------
+    %% TỰ ĐĂNG XUẤT KHI ĐÓNG HẾT TAB (chủ xác nhận 31/10/2026; giữ nguyên từ v4.1):
+    %%   Trình duyệt đếm số tab đang mở của phiên (phía client, BroadcastChannel hoặc localStorage; KHÔNG lưu DB). Khi tab CUỐI đóng thì gửi navigator.sendBeacon báo server: đặt user_sessions.closing_at = now().
+    %%   Mọi request hợp lệ của phiên sau đó đặt closing_at về NULL (người dùng mở lại hoặc chuyển trang). Quá close_grace_seconds (30) mà closing_at vẫn còn thì phiên kết thúc:
+    %%   revoked_at = closing_at, revoke_reason = browser_closed. Việc đánh dấu được làm ngay khi cần, ở bước 4 của luồng đăng nhập (và bởi job mỗi 5 phút), nên thiết bị khác đăng nhập là thấy phiên cũ đã đóng và vào được.
+    %%   Cần thời gian chờ vì site nhiều trang HTML: mỗi lần chuyển trang hoặc bấm F5 trình duyệt cũng bắn sự kiện đóng trang, nếu thu hồi ngay thì người dùng bị đăng xuất oan.
+    %%   KHÔNG đáng tin tuyệt đối (tắt máy đột ngột, mất mạng, trình duyệt bị kill thì không gửi được tín hiệu) nên idle_timeout_minutes vẫn là lưới an toàn. Quy tắc mới càng cần cơ chế này: nó là đường chính để người đổi máy được vào mà không phải nhờ admin.
+    %% ----------
+    %% KẾT THÚC PHIÊN (user_sessions.revoke_reason): logout (tự đăng xuất), expired (quá session_hours), idle_timeout (không hoạt động quá idle_timeout_minutes), browser_closed (đóng hết tab quá close_grace_seconds mà không quay lại),
+    %%   relogin (đăng nhập lại cùng thiết bị, cấp token mới), admin_revoke, account_locked (khóa thủ công), employee_status, password_changed, username_changed, device_blocked.
+    %%   v4.2 BỎ device_replaced (không còn thiết bị thứ hai được duyệt để đá thiết bị đầu). Khóa nhập sai KHÔNG nằm trong danh sách này vì không kết thúc phiên.
+    %%   revoked_by: người thực hiện. Bắt buộc với admin_revoke; điền thêm khi có người thực hiện rõ ràng (account_locked, device_blocked); NULL với các lý do tự động.
+    %%   revoked_at: logout, admin_revoke... = lúc xảy ra; expired = expires_at; idle_timeout = last_seen_at (KHÔNG phải lúc job chạy); browser_closed = closing_at. revoked_at IS NULL = đang hoạt động.
+    %%   last_seen_at cập nhật tối đa một lần mỗi phút, từ MỌI tab của thiết bị đó (chỉ một cột trên user_sessions, không ghi từng tab).
+    %% ----------
+    %% GIAO DIỆN (Admin > Hệ thống > Nhật ký hoạt động):
+    %%   Tab ĐĂNG NHẬP (user_sessions JOIN user_devices JOIN users): Tài khoản, Họ tên, Thiết bị (label), Nền tảng, IP, Giờ đăng nhập, Giờ kết thúc (trống = đang hoạt động), Lý do kết thúc, Người thu hồi,
+    %%     Thời lượng, Hoạt động cuối. Lọc: tài khoản, thiết bị, lý do kết thúc (có Đang hoạt động), ngày. "Đang hoạt động" tính theo cùng quy tắc bước 4 để không lệch tối đa 5 phút do job. Dòng đang hoạt động có nút Thu hồi (cần revoke_sessions).
+    %%   Tab SỰ KIỆN (auth_events): đăng nhập sai, bị chặn (có lọc riêng lý do session_active_other_device để thấy ai đang thử vào tài khoản đang có người dùng), mở khóa tài khoản, mở chặn thiết bị; dùng để điều tra.
+    %%     Có bộ lọc tài khoản bị khóa nhập sai (users.failed_login_locked_at IS NOT NULL) kèm nút Mở khóa.
+    %%   Tab THIẾT BỊ (user_devices): sổ thiết bị, nút Chặn (bắt buộc ghi chú) và Mở chặn (cần manage_devices).
+    %%   BỎ tab Chờ duyệt và tab Lịch sử duyệt, bỏ mục Nhân sự > Tài khoản > Duyệt đăng nhập.
+    %% ----------
+    %% THỜI GIAN GIỮ: auth_events tăng nhanh nên chia PARTITION BY RANGE (occurred_at) theo tháng, khóa chính (id, occurred_at); dọn bằng bỏ partition cũ hơn log_retention_months.
+    %%   user_sessions, user_devices KHÔNG dọn (mỗi lần đăng nhập một dòng, số lượng nhỏ; kể cả khi mỗi người đăng nhập vài lần mỗi ngày vẫn chỉ cỡ trăm nghìn dòng mỗi năm).
+    %% ----------
+    %% INDEX NÊN CÓ:
+    %%   user_sessions (user_id) UNIQUE WHERE revoked_at IS NULL .......... một phiên sống mỗi tài khoản
+    %%   user_sessions (user_id, created_at); (device_id, created_at); (created_at) .... cho tab Đăng nhập
+    %%   user_devices (user_id, device_token_hash) UNIQUE; (device_token_hash) cho truy vấn dùng chung trình duyệt; (user_id, last_seen_at)
+    %%   auth_events (username, occurred_at); (user_id, occurred_at); (device_id, occurred_at)
+    %%   users (failed_login_locked_at) WHERE failed_login_locked_at IS NOT NULL ... danh sách tài khoản đang bị khóa nhập sai (index này nằm ở file nhân sự)
+    %% ----------
+    %% KHÁC CODE DEMO HIỆN TẠI (cần sửa khi làm thật):
+    %%   a. login.js lưu sid trong sessionStorage nên MỖI TAB một bản, không chia sẻ được. Phải chuyển token phiên sang cookie httpOnly (demo: localStorage) để mọi tab dùng chung.
+    %%   b. AuthLog.startSession() đang thu hồi MỌI phiên sống bằng device_replaced, kể cả khác thiết bị. Sửa theo bước 5: cùng thiết bị thì đóng phiên cũ bằng relogin; khác thiết bị thì TỪ CHỐI đăng nhập (5c), không thu hồi gì.
+    %%      Khi token ở cookie chung (mục a) thì các tab của thiết bị tự nhận token mới, không tab nào bị đá.
+    %%   c. Demo chưa chặn đăng nhập thiết bị khác: thêm kiểm tra bước 5c trước khi tạo phiên, kèm câu báo chung chung và ghi login_blocked.
+    %%   d. Xóa hẳn mọi thứ liên quan duyệt: bảng/kho login_approvals, màn Chờ duyệt, Lịch sử duyệt, Duyệt đăng nhập, job chuyển expired mỗi 5 phút cho yêu cầu duyệt (job đánh dấu phiên hết hạn/idle/đóng tab vẫn giữ), ba tham số duyệt trong app_settings.
+    %%   e. Bỏ activity_logs khỏi phần ĐĂNG NHẬP (module khác vẫn dùng activity_logs cho thao tác nghiệp vụ, xem mục PHẠM VI): chặn thiết bị đã có dấu vết ở user_devices (blocked_by, blocked_at, block_note). Mở chặn thì ba cột blocked_* bị xóa nên mất dấu ai chặn trước đó; vết giữ ở auth_events device_unblocked.
+    %%   f. Thêm phía client: đếm tab đang mở, sendBeacon khi tab cuối đóng, mọi request hợp lệ xóa closing_at (xem mục TỰ ĐĂNG XUẤT KHI ĐÓNG HẾT TAB).
+    %%   g. Bỏ mọi ngoại lệ miễn kiểm tra của admin gốc trong luồng đăng nhập: admin gốc cũng bị chặn ở bước 5c.
+    %%   h. Khóa nhập sai: thay bộ đếm theo cửa sổ thời gian (nếu demo đang đếm từ nhật ký) bằng cột users.failed_login_count; mở khóa phải đặt lại đếm và ghi account_unlocked; kiểm tra phiên mỗi request không xét khóa nhập sai.
+    %%   i. Chuyển việc ghi kết thúc phiên (logout, hết hạn, thu hồi) khỏi auth_events sang cập nhật user_sessions.revoked_at, revoke_reason, revoked_by. Demo còn ghi login_ok, logout, session_expired, session_revoked vào auth_events: bỏ hết.
+    %% ----------
+    %% ĐỒNG BỘ VỚI FILE NHÂN SỰ (so-do-er-nhan-su-v3.1 phải lên v3.2 khi chốt file này, nếu không hai file mâu thuẫn nhau):
+    %%   1. v3.1 vẫn còn định nghĩa user_devices, login_approvals, app_settings, user_sessions: XÓA khỏi file nhân sự (file này là nơi duy nhất sở hữu), chỉ giữ tham chiếu FK từ users. login_approvals không còn tồn tại ở đâu cả.
+    %%   2. users: thêm failed_login_count, failed_login_locked_at. Sửa mục khóa bậc 3 (failed_login_locked): không còn tính từ auth_events trong cửa sổ 15 phút, mà đọc cột failed_login_locked_at và khóa đến khi mở (admin gốc: tự hết sau root_failed_lock_minutes). Sửa luôn câu ngoại lệ Mở khóa nhập sai ... admin gốc khác cho khớp.
+    %%   3. users.is_root và dòng ĐĂNG NHẬP ĐƯỢC KHI: bỏ chữ miễn duyệt đăng nhập của admin gốc và lần đầu cần duyệt; ghi lại quy tắc mới: tài khoản có phiên sống ở thiết bị nào thì KHÔNG đăng nhập được ở thiết bị khác, admin gốc cũng vậy; lần đầu hoặc không còn phiên sống thì vào thẳng.
+    %%   4. Bỏ failed_login_window_minutes và ba tham số duyệt (approval_valid_minutes, approval_reject_cooldown_minutes, max_pending_approvals_per_user) khỏi danh sách tham số.
+    %%   5. Thao tác Mở khóa nhập sai (unlock_login) đặt failed_login_count = 0, failed_login_locked_at = NULL, ghi auth_events account_unlocked; không còn tính từ lần account_unlocked gần nhất.
+    %%   6. Khóa thủ công vẫn thu hồi mọi phiên (account_locked); khóa nhập sai thì KHÔNG thu hồi phiên. Thu hồi phiên ghi thêm revoked_by.
+    %%   7. permissions: danh mục khởi tạo có đủ bốn khóa view_activity_logs, revoke_sessions, manage_devices, manage_accounts theo BẢNG KHÓA QUYỀN ở trên. XÓA khóa approve_devices; nâng cấp dữ liệu: mọi dòng employee_type_permissions đang trỏ approve_devices chuyển sang manage_devices (nhãn mới Chặn và mở chặn thiết bị).
+    %%      Sửa mục THU HỒI PHIÊN của file nhân sự: không còn ghi auth_events session_revoked mà cập nhật user_sessions.revoked_at, revoke_reason, revoked_by; không cho tự đá phiên của chính mình.
+    %%   8. Mọi chỗ trong file nhân sự nhắc tab Chờ duyệt, duyệt thiết bị thứ hai, device_replaced, quy tắc không tự duyệt yêu cầu của chính mình, admin gốc khác duyệt: xóa.
+
+    users {
+        uuid user_id PK "KHUNG: bảng thật ở file nhân sự"
+        citext username UK
+        boolean is_root "admin gốc: bị chặn đăng nhập ở thiết bị khác khi đang có phiên sống, như mọi tài khoản; khóa nhập sai tự hết sau root_failed_lock_minutes"
+        boolean is_active "false = bị khóa thủ công (thu hồi phiên đang sống)"
+        smallint failed_login_count "số lần nhập sai liên tiếp, mặc định 0; về 0 khi đăng nhập đúng mật khẩu và không bị khóa; CHECK (failed_login_count >= 0)"
+        timestamptz failed_login_locked_at "NULL = không khóa; có giá trị = khóa nhập sai cho đến khi admin mở (admin gốc: tự hết sau root_failed_lock_minutes); KHÔNG thu hồi phiên đang sống; CHECK ((failed_login_locked_at IS NULL) OR (failed_login_count >= 1))"
+    }
+
+    permissions {
+        text key PK "KHUNG: bảng thật ở file nhân sự. Mã quyền; app và API kiểm bằng mã này. Bốn khóa của phần đăng nhập xem BẢNG KHÓA QUYỀN ở phần chú thích"
+        text group_key FK "NOT NULL; nhóm của quyền; cả bốn khóa đăng nhập thuộc nhóm hr_system"
+        text label "nhãn trên ô tick ở form phân quyền của loại nhân viên"
+        text description "giải thích thêm, null được"
+        boolean protects_holder "true = người có quyền này thuộc nhóm được bảo vệ, chỉ admin gốc sửa; chỉ manage_accounts là true trong bốn khóa này"
+        int sort_order "thứ tự trong nhóm"
+    }
+
+    user_devices {
+        uuid id PK "SỔ THIẾT BỊ: một dòng là một trình duyệt hoặc app của một tài khoản; không xóa; có cả thiết bị chỉ mới thử đăng nhập và bị chặn vì phiên ở thiết bị khác"
+        uuid user_id FK "UNIQUE (user_id, device_token_hash)"
+        bytea device_token_hash "SHA-256 của mã thiết bị ngẫu nhiên 32 byte, lưu cookie httpOnly Secure SameSite thời hạn dài (app di động: secure storage); tách khỏi token phiên; dùng lại khi đổi tài khoản trên cùng trình duyệt"
+        text label "tên dễ nhận ra, vd Chrome trên Windows, Safari trên iOS; web suy từ user_agent"
+        text platform "CHECK: web, android, ios"
+        text user_agent "chuỗi gốc lúc thấy lần đầu, để điều tra; KHÔNG dùng để nhận diện"
+        inet first_ip
+        inet last_ip
+        timestamptz first_seen_at "lúc thiết bị xuất hiện lần đầu, kể cả khi lần đó bị chặn"
+        timestamptz last_seen_at "cập nhật mỗi lần đăng nhập thành công"
+        text status "CHECK: active, blocked; mặc định active"
+        uuid blocked_by FK "người chặn; NULL khi active"
+        timestamptz blocked_at "NULL khi active"
+        text block_note "bắt buộc khi blocked; CHECK (status = active OR (blocked_by IS NOT NULL AND blocked_at IS NOT NULL AND block_note IS NOT NULL))"
+    }
+
+    user_sessions {
+        uuid id PK "NHẬT KÝ ĐĂNG NHẬP: mỗi lần đăng nhập thành công một dòng; mọi tab của cùng thiết bị dùng chung dòng này"
+        uuid user_id FK "UNIQUE (user_id) WHERE revoked_at IS NULL: mỗi tài khoản một phiên đang sống, nên tại một thời điểm chỉ dùng được trên một thiết bị"
+        uuid device_id FK "NOT NULL; thiết bị của phiên, KHÔNG đổi sau khi tạo (trigger chặn UPDATE device_id)"
+        bytea token_hash UK "SHA-256 của token phiên ngẫu nhiên 32 byte, lưu session cookie httpOnly, chia sẻ giữa các tab"
+        timestamptz created_at "GIỜ ĐĂNG NHẬP"
+        timestamptz last_seen_at "cập nhật tối đa một lần mỗi phút từ mọi tab; tính idle_timeout và hiện cột Hoạt động cuối"
+        timestamptz closing_at "NULL bình thường; đặt khi trình duyệt báo đã đóng tab cuối (sendBeacon); request hợp lệ kế tiếp đặt lại NULL; quá close_grace_seconds mà còn thì phiên kết thúc browser_closed với revoked_at = closing_at"
+        timestamptz expires_at "hết hạn tuyệt đối = created_at + session_hours (mặc định 12 giờ)"
+        timestamptz revoked_at "GIỜ KẾT THÚC; NULL = đang hoạt động; expired thì = expires_at; idle_timeout thì = last_seen_at; browser_closed thì = closing_at; CHECK (revoked_at IS NULL OR revoked_at >= created_at)"
+        text revoke_reason "CHECK: logout, expired, idle_timeout, browser_closed, relogin, admin_revoke, account_locked, employee_status, password_changed, username_changed, device_blocked (v4.2 bỏ device_replaced); CHECK ((revoked_at IS NULL) = (revoke_reason IS NULL)); CHECK (revoke_reason IS DISTINCT FROM 'browser_closed' OR closing_at IS NOT NULL)"
+        uuid revoked_by FK "người thu hồi; NULL với lý do tự động; CHECK (revoke_reason IS DISTINCT FROM 'admin_revoke' OR revoked_by IS NOT NULL)"
+        inet ip "IP lúc đăng nhập"
+        text user_agent "ảnh chụp lúc đăng nhập (trình duyệt có thể cập nhật phiên bản sau này)"
+    }
+
+    auth_events {
+        bigint id PK "chia PARTITION BY RANGE (occurred_at) theo tháng; khóa chính phải gồm cột chia partition"
+        timestamptz occurred_at PK "cột chia partition; thuộc khóa chính"
+        citext username "tên đã nhập, kể cả sai hoặc không tồn tại"
+        text event_type "CHECK: login_failed, login_blocked, account_unlocked, device_unblocked. KHÔNG có login_ok và KHÔNG có sự kiện kết thúc phiên: user_sessions đã là bản ghi đăng nhập và kết thúc"
+        uuid user_id "không FK có chủ đích; NULL nếu tên không tồn tại"
+        uuid session_id FK "nullable; có khi sự kiện gắn với một phiên đang sống (vd login_blocked do session_active_other_device thì trỏ phiên đang chặn)"
+        uuid device_id FK "nullable; thiết bị đang xin đăng nhập; NULL nếu tên không tồn tại hoặc chưa tới bước thiết bị"
+        inet ip
+        text user_agent
+        jsonb detail "login_failed: count, locked (true khi lần sai này làm khóa). login_blocked: reason = employee_locked, manual_locked, failed_login_locked, device_blocked, session_active_other_device (v4.2; bỏ approval_pending, approval_rejected, approval_limit). account_unlocked: reason, by, unlocked_kind (failed_login hoặc manual). device_unblocked: by"
+    }
+
+    app_settings {
+        text key PK "KHUNG tham số đăng nhập, mỗi tham số một dòng: idle_timeout_minutes (60), session_hours (12), log_retention_months (12), failed_login_limit (5: số lần sai thì khóa cho đến khi admin mở), root_failed_lock_minutes (15: riêng admin gốc, khóa nhập sai tự hết sau chừng này phút), close_grace_seconds (30: chờ bao lâu sau khi đóng tab cuối thì kết thúc phiên). v4.2 bỏ approval_valid_minutes, approval_reject_cooldown_minutes, max_pending_approvals_per_user"
+        jsonb value "NOT NULL; số theo từng khóa"
+        timestamptz updated_at
+        uuid updated_by FK "chỉ admin gốc sửa"
+    }
+
+    %% ===== QUAN HỆ =====
+    users ||--o{ user_devices : "so thiet bi dang nhap"
+    users |o--o{ user_devices : "nguoi chan (blocked_by)"
+    users ||--o{ user_sessions : "mo phien"
+    users |o--o{ user_sessions : "nguoi thu hoi (revoked_by)"
+    users }o..o{ permissions : "co quyen gian tiep qua loai nhan vien (employee_type_permissions o file nhan su)"
+    user_devices ||--o{ user_sessions : "phien tren thiet bi (1 phien = 1 thiet bi)"
+    user_sessions |o--o{ auth_events : "su kien cua phien"
+    user_devices |o--o{ auth_events : "su kien cua thiet bi"
+    users |o--o{ app_settings : "nguoi sua (updated_by)"
+
+    %% ===== ĐÃ CHỐT VỚI CHỦ (31/10/2026) =====
+    %%   1. KHÔNG duyệt đăng nhập. Tài khoản đang có phiên sống ở một thiết bị thì không đăng nhập được ở thiết bị khác (kể cả admin gốc); lần đăng nhập đầu hoặc lúc không còn phiên sống thì vào thẳng. MỤC ĐÍCH: tránh nội gián.
+    %%   2. Một tài khoản dùng được nhiều thiết bị nhưng lần lượt, không đồng thời: mỗi phiên chỉ gắn một thiết bị và mỗi tài khoản một phiên sống.
+    %%   3. Mỗi trình duyệt là một thiết bị (cookie mã thiết bị); nhiều tab cùng trình duyệt dùng chung một phiên; không có bảng tab.
+    %%   4. Giữ auth_events rút gọn cho đăng nhập sai, bị chặn (gồm bị chặn vì phiên ở thiết bị khác), mở khóa (không ghi kết thúc phiên: đã có ở user_sessions).
+    %%   5. Giữ tính năng chặn thiết bị (user_devices.status, blocked_*), quyền manage_devices.
+    %%   6. Tự đăng xuất khi đóng hết tab (closing_at, close_grace_seconds), idle_timeout_minutes là lưới an toàn.
+    %%   7. Nhập sai mật khẩu failed_login_limit (5) lần thì khóa cho đến khi admin mở; có cột đếm trên users; khóa này không đá phiên đang sống. Riêng admin gốc: khóa tự hết sau 15 phút (root_failed_lock_minutes).
+    %% ----------
+    %%   VIỆC TÔI TỰ QUYẾT KHI SỬA v4.2 (bạn có thể đảo lại):
+    %%     - Đổi approve_devices thành manage_devices và xóa khóa cũ, vì không còn gì để duyệt; giữ phần chặn thiết bị. Nếu muốn giữ nguyên tên khóa cũ để khỏi đụng code thì chỉ cần đổi lại tên, ý nghĩa không đổi.
+    %%     - Tài khoản bị chặn không được báo tên thiết bị, IP hay giờ của phiên đang sống; chỉ báo chung đang đăng nhập ở thiết bị khác.
+    %%     - Chưa cho người dùng tự đá phiên ở thiết bị kia bằng mật khẩu (chỉ đợi hoặc nhờ admin). Nếu thấy bất tiện cho người mất máy thì có thể thêm sau, nhưng sẽ làm yếu mục đích chống nội gián.
+    %%     - Vẫn giữ lời khuyên có từ hai admin gốc, chỉ để đá phiên của nhau, không còn là điều kiện bắt buộc.
+    %%     - Phiên mồ côi (tài khoản khác đăng nhập đè cookie) KHÔNG bị tự đóng, để đúng nguyên tắc chỉ admin đá phiên đang sống; thường tự hết sau idle_timeout_minutes.

@@ -1,0 +1,30 @@
+.colStt {
+  width: 60px;
+}
+.user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* Avatar xám trung tính cho mọi người dùng — như bản cũ. */
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #64748b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.username {
+  font-family: 'Roboto Mono', monospace;
+  font-weight: 400;
+  color: var(--black);
+}
+/* Tài khoản đang tạm khoá — làm mờ phần dữ liệu của dòng; ô thao tác (keepOpaque) giữ rõ để còn bấm Mở khóa. */
+.rowInactive > td:not(.keepOpaque) {
+  opacity: 0.6;
+}

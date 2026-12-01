@@ -1,0 +1,1981 @@
+/* =========================================================
+   Màn Đặt vé — port từ ticketstaff.html + shared/css/booking-ui (01–06) + ticketstaff.css của source cũ (HueNghiaMain).
+   Giữ bố cục 4 vùng: Zone 1 (lọc + danh sách phơi) | Zone 2 (thông tin phơi) + tab + Zone 3 (sơ đồ ghế / bảng) | Zone 4 (panel đặt vé).
+   Đã cân lại cho khung Admin: cỡ chữ 12–14px (bản cũ 13.5–16.5px), thẻ ghế thấp hơn, khoảng cách đều 8/12/16px; token màu lấy
+   từ AdminKit (.theme) + 4 màu trạng thái ghế của bản cũ.
+   ========================================================= */
+/* ===== Thân trang: Zone 1 | cột phải ===== */
+/* Màu trạng thái ghế — đậm cho màn LCD: viền đậm, nền thẻ tô rõ (không còn gần trắng) để phân biệt từ xa.
+   Dùng chung cho sơ đồ ghế (.main) và trang Tìm kiếm vé khách hàng (.seatVars) — cùng một thẻ ghế. */
+.main,
+.seatVars {
+  --seat-hold: #f59e0b;
+  --seat-hold-strong: #b45309;
+  --seat-hold-bg: #fde68a;
+  --seat-sold: #c20d08;
+  --seat-sold-bg: #fecaca;
+  --seat-free: #374151;
+  --seat-free-bg: #e5e7eb;
+  --seat-boarded: #15803d;
+  --seat-boarded-bg: #bbf7d0;
+  --seat-picked: #1d4ed8;
+  --seat-picked-glow: rgba(37, 99, 235, 0.3);
+}
+.main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+/* ===== ZONE 1 ===== */
+.zone1 {
+  /* Viền các khung trong Zone 1 (ô lọc, lịch, thẻ phơi…) đậm hơn một nấc so với phần còn lại của trang. */
+  --border-gray: #94a3b8;
+  width: var(--z1-w);
+  flex: 0 0 var(--z1-w);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-right: 1px solid var(--border-gray);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.zone1::-webkit-scrollbar {
+  display: none;
+}
+.zone1Hidden .zone1 {
+  display: none;
+}
+.z1Toggle {
+  position: absolute;
+  top: 50%;
+  left: var(--z1-w);
+  z-index: 25;
+  width: 16px;
+  height: 34px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-gray);
+  border-left: none;
+  border-radius: 0 999px 999px 0;
+  background: var(--white);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+}
+.z1Toggle svg {
+  width: 9px;
+  height: 9px;
+  stroke: var(--text-sub);
+  transition: transform 0.18s;
+}
+.zone1Hidden .z1Toggle {
+  left: 0;
+  transform: translateY(-50%);
+  background: var(--red);
+  border-color: var(--red);
+}
+.zone1Hidden .z1Toggle svg {
+  transform: rotate(180deg);
+  stroke: #fff;
+}
+.field {
+  position: relative;
+}
+.fieldLabel {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.fieldLabelRow .fieldLabel {
+  margin-bottom: 0;
+}
+.combo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+}
+.combo:focus-within {
+  border-color: var(--red);
+}
+.combo input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.combo svg,
+.filterBtn svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  stroke: var(--text-sub);
+}
+.dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px 0;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  box-shadow: var(--shadow-pop);
+}
+.dropItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+.dropItem:hover {
+  background: var(--surface-2);
+}
+.dropItemOn {
+  background: var(--red-light);
+  color: var(--red);
+  font-weight: 700;
+}
+.dropEmpty {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--text-sub);
+  text-align: center;
+}
+.dateBtn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.dateBtn:hover,
+.dateBtnOn {
+  border-color: var(--red);
+  color: var(--red);
+}
+.dateBtnOn {
+  background: var(--red-light);
+}
+.dateBtn svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+}
+.calendar {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 41;
+  width: 252px;
+  padding: 10px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  box-shadow: var(--shadow-pop);
+}
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.calHead b {
+  font-size: 13.5px;
+}
+.calNav {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--white);
+  cursor: pointer;
+}
+.calNav svg {
+  width: 11px;
+  height: 11px;
+  stroke: var(--text-main);
+}
+.calToday {
+  padding: 3px 7px;
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  background: var(--red-light);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.calDow {
+  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--text-sub);
+}
+.calDay {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.calDay:hover {
+  background: var(--surface-2);
+}
+.calMuted {
+  color: #64748b;
+}
+.calIsToday {
+  background: var(--red);
+  color: #fff;
+}
+.calIsToday:hover {
+  background: var(--red-hover);
+}
+.calPicked:not(.calIsToday) {
+  border-color: var(--red);
+  color: var(--red);
+}
+.filterBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.filterBtn span {
+  flex: 1;
+  text-align: left;
+}
+.filterBtn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filterBtnOn {
+  border-color: var(--red);
+  color: var(--red);
+}
+.filterBtnOn svg {
+  stroke: var(--red);
+}
+/* Giá vé theo loại xe trong modal Bộ lọc nâng cao */
+.advFares {
+  padding: 12px 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-md);
+  background: var(--surface-2);
+}
+.advFaresTitle {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.advFareRow {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-gray);
+  font-size: 13px;
+}
+.advFareRow:first-of-type {
+  border-top: none;
+}
+.advFareType {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--text-main);
+}
+@media (max-width: 520px) {
+  .advFareType {
+    flex-basis: 100%;
+  }
+}
+.advFarePrice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--red);
+}
+.advFarePrice em {
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.advFareEmpty {
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+.hourPop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  padding: 8px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  box-shadow: var(--shadow-pop);
+}
+.hourAll {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hourCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.hourColTitle {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  text-align: center;
+}
+.hourCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.hourBtn {
+  padding: 4px 0;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hourBtn:disabled {
+  color: #64748b;
+  cursor: default;
+}
+.hourBtnOn {
+  border-color: var(--red);
+  background: var(--red-light);
+  color: var(--red);
+}
+.listHead {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.tripList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* ===== CỘT PHẢI ===== */
+.rightCol {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--white);
+}
+.blank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  font-size: 13.5px;
+  color: var(--text-sub);
+  text-align: center;
+}
+.blank svg {
+  width: 42px;
+  height: 42px;
+  stroke: #cbd5e1;
+}
+/* ===== ZONE 2 ===== */
+.zone2 {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-gray);
+  background: linear-gradient(180deg, #fff 0%, #fcfcfc 100%);
+}
+.z2Row1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.z2Title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.z2Ico {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--red-gradient);
+}
+.z2Ico svg {
+  width: 12px;
+  height: 12px;
+  stroke: #fff;
+}
+.z2Title h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.carType {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid #f5a5a2;
+  border-radius: 999px;
+  background: var(--red-light);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--red);
+  white-space: nowrap;
+}
+.z2Dot {
+  font-size: 10px;
+  color: #64748b;
+}
+.z2Meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+/* Link "Lộ trình" (z2-link bản cũ) — mở modal lộ trình + khách lên / xuống. */
+.z2Link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--red);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.z2Link:hover {
+  text-decoration: underline;
+}
+.z2Link svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+}
+.tripBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.badge_open {
+  background: #bbf7d0;
+  color: #065f46;
+}
+.badge_departed {
+  background: #fecaca;
+  color: #991b1b;
+}
+.badge_reopened {
+  background: #fed7aa;
+  color: #9a3412;
+}
+.badge_frozen {
+  background: #bfdbfe;
+  color: #1e40af;
+}
+.badge_cancelled {
+  background: var(--surface);
+  color: var(--text-sub);
+}
+.z2Btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.z2Btn {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.z2Btn:hover {
+  border-color: var(--red);
+  background: var(--red-light);
+  color: var(--red);
+}
+.z2Btn svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  transition: transform 0.15s;
+}
+.menuWrap {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 45;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--white);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  box-shadow: var(--shadow-pop);
+}
+.menuItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem:hover {
+  background: var(--surface-2);
+}
+.menuItem svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--text-sub);
+}
+.menuItemRed,
+.menuItemRed svg {
+  color: var(--red);
+  stroke: var(--red);
+}
+.z2Grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.z2Item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.z2Item svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  stroke: var(--text-sub);
+}
+.z2Label {
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.z2Label::after {
+  content: ':';
+}
+.z2Value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.z2Money {
+  grid-column: 2 / 4;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.z2Bullet {
+  margin: 0 8px;
+  color: #64748b;
+}
+.lockNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #f5a5a2;
+  border-radius: 6px;
+  background: var(--red-light);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+.lockNote svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  stroke: currentColor;
+}
+/* ===== TABS ===== */
+.tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--border-gray);
+  background: var(--white);
+}
+.tab {
+  flex: 1 1 0;
+  padding: 4px 10px;
+  /* Viền trong suốt sẵn để tab đang chọn hiện viền đậm mà không xê dịch chữ. */
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:hover:not(.tabOn) {
+  background: var(--surface-2);
+  color: var(--text-main);
+}
+.tabOn {
+  background: var(--red-light);
+  border-color: var(--red);
+  color: var(--red);
+}
+.cnt {
+  font-weight: 600;
+  color: #334155;
+}
+.tabOn .cnt {
+  color: var(--red);
+  opacity: 0.75;
+}
+/* ===== ZONE 3 — sơ đồ ghế ===== */
+.zone3 {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 16px 16px;
+}
+.floorRow {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.floorCol {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.floorTitle {
+  margin-bottom: 6px;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-align: center;
+  color: var(--text-main);
+}
+.seatGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+  /* Ô có khối nối tuyến dưới thẻ cao hơn — thẻ bên cạnh KHÔNG bị kéo giãn theo, mọi thẻ ghế vẫn cao bằng nhau (--seat-h). */
+  align-items: start;
+}
+.subGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+/* Ghế nối tuyến: thẻ ghế thường + khối "Nối tuyến" ngay dưới, cùng bề ngang. */
+.seatStack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.section {
+  padding: 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+}
+.section .floorTitle {
+  margin-bottom: 8px;
+}
+.seatCard {
+  position: relative;
+  min-width: 0;
+  /* Chữ thẻ ghế đậm hơn chữ thường của khung Admin cho dễ đọc. */
+  color: var(--black);
+  /* Cao tối thiểu bằng thẻ ghế bản cũ (228px). --seat-h do SeatMapView đặt = chiều cao thẻ cao nhất của sơ đồ, nên MỌI thẻ
+     (cả hai tầng, ghế phụ / dư / hủy) cao bằng nhau kể cả khi một thẻ có thêm dòng (nhóm, trung chuyển, baga). */
+  min-height: var(--seat-h, 228px);
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 7px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  cursor: pointer;
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
+}
+.seatCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+/* Ghế đang chọn: XANH DƯƠNG (khác hẳn đỏ / vàng / xám / xanh lá của trạng thái ghế) — viền dày + quầng sáng, nổi lên, dấu ✓ ở góc. */
+.seatPicked,
+.seatPicked:hover {
+  z-index: 2;
+  outline: 3px solid var(--seat-picked);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 7px var(--seat-picked-glow),
+    0 8px 18px rgba(15, 23, 42, 0.22);
+  transform: translateY(-2px);
+}
+.seatPicked::after {
+  content: '✓';
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--seat-picked);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+  pointer-events: none;
+}
+.seatPicked .seatCode {
+  color: var(--seat-picked);
+}
+/* Ghế trống NGƯỜI KHÁC đang chọn (seat_holds): viền cam nét đứt + nền cam rất nhạt; nhãn "<tên> đang chọn" ở góc phải. */
+.seatHeld {
+  border: 2px dashed #d97706 !important;
+  background: #fffbeb;
+}
+.heldTag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  font-size: 11px;
+  font-weight: 800;
+  color: #92400e;
+}
+/* Vé được mở từ mã ghế trang Trung chuyển: viền CAM đậm + quầng nháy vài nhịp để nhân viên thấy ngay (khác xanh dương của "đang chọn"). */
+.seatFocus {
+  z-index: 2;
+  outline: 4px solid #ea580c;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px rgba(234, 88, 12, 0.3);
+  animation: seatFocusPulse 1.1s ease-in-out 6;
+}
+@keyframes seatFocusPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 8px rgba(234, 88, 12, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(234, 88, 12, 0.08);
+  }
+}
+.seatCard > * {
+  flex-shrink: 0;
+}
+.seatHidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.v_empty {
+  border-color: var(--black);
+}
+.v_hold {
+  border: 2px solid var(--seat-hold);
+  background: var(--seat-hold-bg);
+}
+.v_sold {
+  border: 2px solid var(--seat-sold);
+  background: var(--seat-sold-bg);
+}
+.v_free {
+  border: 2px solid var(--seat-free);
+  background: var(--seat-free-bg);
+}
+.v_boarded {
+  border: 2px solid var(--seat-boarded);
+  background: var(--seat-boarded-bg);
+}
+.v_cancelled {
+  border: 2px solid #ef4444;
+  background: #fee2e2;
+}
+.seatTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+/* Mã ghế + loại khách cùng một dòng ("A2 · Trung chuyển"); nhãn loại khách co lại "…" khi thẻ hẹp. */
+.seatHead {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.seatHead .guestTag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Thẻ hẹp (sơ đồ 3 ô / hàng, ghế phụ / dư): loại khách viết tắt TC / RĐ để không bị cắt "…" — đo theo bề rộng THẺ (container query). */
+.seatCard {
+  container-type: inline-size;
+}
+.tagShort {
+  display: none;
+}
+@container (max-width: 200px) {
+  .tagFull {
+    display: none;
+  }
+  .tagShort {
+    display: inline;
+  }
+}
+.seatTopRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.seatCode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.v_hold .dot {
+  background: var(--seat-hold);
+}
+.v_sold .dot {
+  background: var(--seat-sold);
+}
+.v_free .dot {
+  background: var(--seat-free);
+}
+.v_boarded .dot {
+  background: var(--seat-boarded);
+}
+.v_cancelled .seatCode {
+  color: #dc2626;
+}
+.secondRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 18px;
+  margin-bottom: 4px;
+}
+.guestTag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.guest_tt {
+  background: var(--surface-2);
+  color: var(--text-sub);
+}
+.guest_tc {
+  background: #e9d5ff;
+  color: #6b21a8;
+}
+/* Trung chuyển đã in vé: xanh lá ĐẬM chữ trắng để phân biệt rõ với tím nhạt (chưa in) */
+.guest_tc_printed {
+  background: #15803d;
+  color: #fff;
+}
+.tsPrinted {
+  background: #dcfce7;
+  color: #166534;
+}
+.guest_rd {
+  background: #bfdbfe;
+  color: #1e40af;
+}
+.priceTag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--red-light);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--red);
+  white-space: nowrap;
+}
+/* Khách có baga: nhãn "Baga" màu nâu cam cùng hàng với tiền cọc (ghi chú baga ở tooltip). */
+.luggageTag {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid #c2410c;
+  border-radius: 999px;
+  background: #ffedd5;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #9a3412;
+}
+/* Điểm trung chuyển trên thẻ ghế. */
+.tcPoint {
+  font-weight: 700;
+  color: #6b21a8;
+}
+.depositTag {
+  flex: 0 0 auto;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.22);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #14532d;
+  white-space: nowrap;
+}
+.cancelTag {
+  display: none;
+  padding: 1px 6px;
+  border: 1px solid var(--red);
+  border-radius: 4px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.cancelTag:hover {
+  background: var(--red);
+  color: #fff;
+}
+.seatCard:hover .cancelTag {
+  display: inline-flex;
+}
+/* Rê chuột: nút "Hủy" thế chỗ giá vé (bản cũ). */
+.seatCard:hover .priceSwap {
+  display: none;
+}
+.groupBadge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 5px;
+  border: 1px solid rgba(194, 13, 8, 0.45);
+  border-radius: 4px;
+  background: var(--red-light);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--red);
+  /* "Số lượng vé: A2, A3, A6…" xuống tối đa 2 dòng thay vì cắt; dài hơn nữa thì "…" và xem đủ ở tooltip. */
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.seatLine {
+  margin: 5px 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stop {
+  padding: 0 5px;
+  border: 1px solid var(--border-gray);
+  border-radius: 4px;
+  background: var(--white);
+  font-weight: 700;
+}
+.seatNote {
+  margin: 5px 0;
+  font-weight: 500;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  word-break: break-word;
+}
+/* Ghi chú có nội dung: nền vàng + viền trái đậm + chữ đậm để nổi bật trên thẻ ghế. */
+.seatNoteOn {
+  padding: 3px 6px;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #7c2d12;
+  font-weight: 700;
+}
+/* Từ 2 số điện thoại trở lên: mỗi số một dòng, in đậm để lễ tân thấy đủ. */
+.seatPhones {
+  display: flex;
+  flex-direction: column;
+  margin: 5px 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.seatPhones span {
+  font-weight: 700;
+  word-break: break-all;
+}
+.footBtn {
+  width: 100%;
+  margin-top: auto;
+  padding: 3px 0;
+  border: 1px solid var(--border-gray);
+  border-radius: 5px;
+  background: var(--white);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.v_empty .footBtn {
+  border: 1.5px solid var(--black);
+  color: var(--text-sub);
+}
+.footHover {
+  display: none;
+}
+.seatCard:not(.v_empty):hover .footNormal {
+  display: none;
+}
+.seatCard:not(.v_empty):hover .footHover {
+  display: inline;
+}
+.seatCard:not(.v_empty):hover .footBtn {
+  border-color: var(--red);
+  color: var(--red);
+}
+/* Thẻ hẹp (sơ đồ 3 ô / hàng): chặng đi tách 2 dòng Đi / Đến, nhãn rút gọn. */
+.narrow .seatCard {
+  padding: 7px 8px 6px;
+}
+.narrow .seatCode {
+  font-size: 13px;
+}
+.narrow .seatLine,
+.narrow .seatNote {
+  font-size: 11.5px;
+}
+.narrow .priceTag {
+  padding: 1.5px 6px;
+  font-size: 11.5px;
+}
+.addTile {
+  height: 228px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: transparent;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.addTile:hover {
+  border-color: var(--black);
+}
+/* Chân thẻ ghế hủy (.seat-card.cancelled .seat-footbtn của bản cũ). */
+/* Thẻ ghế hủy là <button> (mặc định canh giữa) — canh trái như thẻ ghế thường, chỉ chân thẻ canh giữa. */
+.v_cancelled {
+  font: inherit;
+  text-align: left;
+}
+.v_cancelled .footBtn {
+  text-align: center;
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #dc2626;
+}
+/* Ghế hủy của vé ĐÃ BÁN: viền và nền đậm hơn ghế hủy của vé đặt; nhãn loại vé nằm riêng một dòng dưới dòng mã ghế. */
+.v_cancelledSold {
+  border-color: #b91c1c;
+  background: #fecaca;
+}
+.v_cancelledSold .footBtn {
+  border-color: #f87171;
+  background: #fecaca;
+  color: #b91c1c;
+}
+.cancelKind {
+  align-self: flex-start;
+  margin-bottom: 5px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.legendDot {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: 4px;
+}
+.legendDot.v_empty {
+  border-color: var(--black);
+  background: var(--white);
+}
+.legendDot.v_hold {
+  border-color: var(--seat-hold);
+  background: var(--seat-hold-bg);
+}
+.legendDot.v_sold {
+  border-color: var(--seat-sold);
+  background: var(--seat-sold-bg);
+}
+.legendDot.v_free {
+  border-color: var(--seat-free);
+  background: var(--seat-free-bg);
+}
+.legendDot.v_boarded {
+  border-color: var(--seat-boarded);
+  background: var(--seat-boarded-bg);
+}
+.legendDot.legendPicked {
+  border: 2px solid var(--seat-picked);
+  box-shadow: 0 0 0 3px var(--seat-picked-glow);
+}
+/* ===== Bảng (Hành khách / Rước đường / Ghế hủy) ===== */
+.tableView {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+/* Thanh chức năng của các tab bảng: ô lọc dàn đều hết chiều ngang, mọi ô / nút cùng cao 36px và canh đáy với nhau;
+   nhóm bên phải (số liệu + In danh sách) dồn sát lề phải, canh giữa theo chiều cao ô lọc. */
+.tableToolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 56px;
+}
+.tf {
+  /* Các ô lọc chia đều phần ngang còn lại (cùng rộng nhau), nút Bỏ lọc / In danh sách giữ bề rộng theo chữ. */
+  flex: 1 1 0;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tf label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.tf select {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  color: var(--text-main);
+}
+.tf select:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: var(--ring);
+}
+.clearBtn {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.clearBtn:hover {
+  border-color: var(--red);
+  background: var(--red-light);
+}
+.linkBtn {
+  height: 36px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.toolbarEnd {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+}
+.toolbarEnd .pbtn {
+  height: 36px;
+}
+.toolbarHint {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--ak-radius-sm);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--grid-line);
+  border-right: 1px solid var(--border-gray);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  text-align: center;
+  white-space: nowrap;
+}
+.table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-gray);
+  border-right: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.table th:last-child,
+.table td:last-child {
+  border-right: none;
+}
+.table tbody tr:hover {
+  background: var(--surface-2);
+}
+.clickRow {
+  cursor: pointer;
+}
+
+/* Sắp xếp thủ công (tab Hành khách / Rước đường): tay nắm ⋮⋮ đầu dòng + vạch đỏ báo chỗ thả. */
+.table .dragCell {
+  width: 30px;
+  padding-left: 4px;
+  padding-right: 4px;
+  text-align: center;
+  color: #64748b;
+  font-weight: 800;
+  letter-spacing: -2px;
+  user-select: none;
+}
+.table .dragCellOn {
+  cursor: grab;
+  color: var(--text-main);
+}
+.table .dragCellOn:hover {
+  background: var(--surface-2);
+  color: var(--red);
+}
+.dragging {
+  opacity: 0.45;
+}
+.table tr.dropAbove > td {
+  box-shadow: inset 0 3px 0 var(--red);
+}
+.table tr.dropBelow > td {
+  box-shadow: inset 0 -3px 0 var(--red);
+}
+.center {
+  text-align: center;
+}
+.right {
+  text-align: right;
+  white-space: nowrap;
+}
+.strong {
+  font-weight: 700;
+}
+.muted {
+  color: var(--text-sub);
+}
+.green {
+  color: #15803d;
+  font-weight: 700;
+}
+.red {
+  color: var(--red);
+  font-weight: 700;
+}
+.emptyCell {
+  padding: 22px 10px !important;
+  text-align: center;
+  color: var(--text-sub);
+}
+.rowBtn {
+  padding: 3px 9px;
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  background: var(--white);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+}
+.rowBtn:hover {
+  background: var(--red);
+  color: #fff;
+}
+/* ===== Thanh nổi chọn ghế (chuyển ghế / đặt nhóm / đặt lại vé hủy) ===== */
+.sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border-gray);
+  background: var(--white);
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.05);
+}
+.stickyHint {
+  flex: 1 1 200px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.pbtn {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: 1px solid var(--border-gray);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--black);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pbtn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+.pbtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pbtnOutline {
+  border: 1.5px solid var(--red);
+  color: var(--red);
+}
+.pbtnOutline:hover:not(:disabled) {
+  background: var(--red-light);
+}
+.pbtnPrimary {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+.pbtnSell {
+  border-color: #111;
+  background: linear-gradient(135deg, #2b2b2b 0%, #000 100%);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.pbtnDanger {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+@media (max-width: 1280px) {
+  .z2Grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z2Money {
+    grid-column: 1 / 3;
+  }
+}
+/* ===== Tab Trung chuyển (zone3Transship bản cũ): 2 khối Đón / Trả ===== */
+.tsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tsHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tsHead h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: var(--black);
+}
+.tsPin {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+.tsPin svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+}
+.tsPinRed {
+  color: var(--red);
+}
+.tsPinBlue {
+  color: #2563eb;
+}
+.tsBadge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--red-light);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--red);
+}
+.tsBadgeBlue {
+  background: #dbeafe;
+  color: #2563eb;
+}
+.tsStatus {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #b45309;
+  white-space: nowrap;
+}
+.checkCol {
+  width: 40px;
+  text-align: center;
+}
+.checkCol input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+.rowPicked td {
+  background: var(--red-light);
+}
+
+/* =========================================================
+   RESPONSIVE (11/2026) — mọi cỡ màn hình:
+   ≥ 1600px: chữ / thẻ ghế lớn hơn một nấc · ≤ 1280px: Zone 2 lưới 2 cột (ở trên) · ≤ 1024px: Zone 1 thành ngăn trượt đè lên sơ đồ
+   · ≤ 900px: hai tầng xếp dọc, Zone 2 một cột, tab / thanh nổi cuộn ngang · ≤ 600px: lề hẹp, ghế phụ 3 cột.
+   ========================================================= */
+@media (min-width: 1600px) {
+  .z2Title h1 {
+    font-size: 16px;
+  }
+  .z2Item,
+  .z2Meta,
+  .z2Link {
+    font-size: 13.5px;
+  }
+  .z2Value {
+    font-size: 14.5px;
+  }
+  .seatLine {
+    font-size: 13px;
+  }
+  .seatCard {
+    min-height: var(--seat-h, 240px);
+  }
+}
+@media (max-width: 1024px) {
+  .zone1 {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 24;
+    background: var(--white);
+    box-shadow: 6px 0 18px rgba(15, 23, 42, 0.18);
+  }
+  .rightCol {
+    min-width: 0;
+  }
+}
+@media (max-width: 900px) {
+  .zone2 {
+    padding: 8px 10px;
+  }
+  .z2Title {
+    flex-wrap: wrap;
+  }
+  .z2Title h1 {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .z2Grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .z2Money {
+    grid-column: auto;
+  }
+  .z2Item {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex: 0 0 auto;
+  }
+  .zone3 {
+    padding: 8px 10px 12px;
+  }
+  .floorRow {
+    flex-direction: column;
+  }
+  .sticky {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .stickyHint {
+    flex: 1 1 100%;
+  }
+  .tableView {
+    padding: 8px 10px 12px;
+  }
+}
+@media (max-width: 600px) {
+  .subGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .seatGrid {
+    gap: 6px;
+  }
+  .seatCard {
+    padding: 6px 7px;
+  }
+  .seatTop {
+    flex-wrap: wrap;
+    gap: 2px 4px;
+  }
+  .seatTopRight {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .priceTag {
+    padding: 1px 5px;
+    font-size: 11px;
+  }
+  .legend {
+    gap: 6px 12px;
+  }
+}
+
+/* Bảng Ghế hủy — cùng kiểu với trang Ghế hủy bên Lịch sử (chép lại: FSD không cho trang dùng CSS của trang khác). */
+.nowrap {
+  white-space: nowrap;
+}
+.dtCol {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+}
+.historyEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.historyEmpty svg {
+  width: 36px;
+  height: 36px;
+  stroke: #64748b;
+}
+
+/* Dòng mã nhân viên đặt / bán trên thẻ ghế (trang Tìm kiếm vé khách hàng). */
+.staffLine {
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+.staffLine b {
+  color: var(--text-main);
+}
+
+/* ---------- Khối NỐI TUYẾN ở cuối thẻ ghế (SeatSegments): mỗi chặng một hàng chữ ---------- */
+.segBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #a5b4fc;
+  border-radius: var(--ak-radius-sm, 8px);
+  background: #eef2ff;
+  cursor: default;
+}
+.segHead {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: #3730a3;
+}
+/* Chấm chú thích "Nối tuyến" ở cuối sơ đồ ghế. */
+.segLegend {
+  border: 1px solid #a5b4fc;
+  background: #eef2ff;
+}
+.segRow,
+.segFree {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  border-radius: 6px;
+}
+.segRow {
+  border: 1px solid var(--seat-hold);
+  background: var(--seat-hold-bg);
+}
+.seg_sold {
+  border-color: var(--seat-sold);
+  background: var(--seat-sold-bg);
+}
+.seg_free {
+  border-color: var(--seat-free);
+  background: var(--seat-free-bg);
+}
+.seg_boarded {
+  border-color: var(--seat-boarded);
+  background: var(--seat-boarded-bg);
+}
+.segBoarded {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--seat-boarded);
+}
+.segMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+/* Chặng ưu tiên hiện đủ, chỉ co lại ("…") khi thẻ quá hẹp; tên khách co trước. */
+.segRoute {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.segWho {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+.segActs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  padding-right: 3px;
+}
+.segAct {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-gray);
+  border-radius: 5px;
+  background: var(--white);
+  color: var(--text-main);
+  cursor: pointer;
+}
+.segAct svg {
+  width: 11px;
+  height: 11px;
+}
+.segAct:hover {
+  border-color: var(--seat-picked);
+  color: var(--seat-picked);
+}
+.segActDanger:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+.segFree {
+  padding: 2px 3px 2px 6px;
+  border: 1px dashed #94a3b8;
+  background: var(--white);
+}
+.segFree .segRoute {
+  color: var(--text-sub);
+}
+.segEmpty {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.segConnect {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: none;
+  border-radius: 5px;
+  background: #4f46e5;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #fff;
+  cursor: pointer;
+}
+.segConnect:hover {
+  background: #3730a3;
+}
+/* Chuyển vé vào chặng trống của ghế đã có vé (ghép nối tuyến): xanh lá nhạt, đã chọn thì đặc */
+.segMove {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid #15803d;
+  border-radius: 5px;
+  background: #f0fdf4;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #15803d;
+  cursor: pointer;
+}
+.segMove:hover {
+  background: #dcfce7;
+}
+.segMoveOn,
+.segMoveOn:hover {
+  background: #15803d;
+  color: #fff;
+}
+
+/* Tab Rước đường: cột ô chọn (cuối bảng) + dòng đang chọn */
+.checkCell {
+  width: 40px;
+  text-align: center;
+  cursor: default;
+}
+.checkCell input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.pickedRow > td {
+  background: #fff5f5;
+}
