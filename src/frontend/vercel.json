@@ -1,6 +1,13 @@
+
 {
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://huenghia-api.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://huenghia-api-ihj9.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
