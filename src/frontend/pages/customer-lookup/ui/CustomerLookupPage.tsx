@@ -20,6 +20,7 @@ const STATUS: Record<TicketStatus, { label: string; tone: 'hold' | 'ok' | 'off' 
 function TicketCard({ t }: { t: BookedTicket }) {
   const st = STATUS[t.status];
   const rows: Array<[string, string]> = [
+    ...(t.orderCode ? ([['Mã đơn', t.orderCode]] as Array<[string, string]>) : []),
     ['Tuyến', t.routeLabel],
     ['Ngày giờ đi', `${formatDate(t.departDate)} · ${t.departTime}`],
     ['Loại xe', t.vehicleType],
@@ -60,7 +61,7 @@ export function CustomerLookupPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const found: { no?: string; phone?: string } = {};
-    if (!normalizeTicketNo(no)) found.no = 'Vui lòng nhập mã vé.';
+    if (!normalizeTicketNo(no)) found.no = 'Vui lòng nhập mã vé hoặc mã đơn.';
     if (!phone.trim()) found.phone = 'Vui lòng nhập số điện thoại.';
     else if (!isValidPhone(phone)) found.phone = 'Số điện thoại gồm 9–11 chữ số, bắt đầu bằng 0.';
     setErrors(found);
@@ -75,18 +76,18 @@ export function CustomerLookupPage() {
       <div className={s.container}>
         <div className={s.head}>
           <h1>Tra cứu vé</h1>
-          <p>Nhập mã vé và số điện thoại đã dùng khi đặt vé để xem lại thông tin chuyến đi.</p>
+          <p>Nhập mã vé (hoặc mã đơn) và số điện thoại đã dùng khi đặt vé để xem lại thông tin chuyến đi.</p>
         </div>
 
         <div className={s.grid}>
           <form className={s.card} onSubmit={(e) => void submit(e)} noValidate aria-label="Tra cứu vé">
             <div className={s.field}>
               <label htmlFor={`${uid}-no`}>
-                Mã vé <span className={s.req}>*</span>
+                Mã vé hoặc mã đơn <span className={s.req}>*</span>
               </label>
               <div className={cx(s.wrap, errors.no && s.bad)}>
                 <span className={s.icon}>{TICKET}</span>
-                <input id={`${uid}-no`} value={no} onChange={(e) => setNo(e.target.value)} maxLength={32} autoComplete="off" placeholder="Ví dụ: HN100102" aria-invalid={!!errors.no} />
+                <input id={`${uid}-no`} value={no} onChange={(e) => setNo(e.target.value)} maxLength={32} autoComplete="off" placeholder="Ví dụ: SGCD-0001 hoặc mã đơn 12 ký tự" aria-invalid={!!errors.no} />
               </div>
               {errors.no && (
                 <p className={s.fieldError} role="alert">

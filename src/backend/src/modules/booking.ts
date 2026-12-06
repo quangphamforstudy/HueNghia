@@ -12,7 +12,7 @@ import type { Ticket as TicketRow } from '@prisma/client';
 import { Db, PrismaService } from '../prisma.service';
 import { conflict, forbidden, invalid, notFound } from '../common/api-error';
 import { Auth, AuthCtx, AnyStaff } from '../common/auth';
-import { NotifyChangeInterceptor } from './realtime';
+import { NotifyChangeInterceptor } from '../common/realtime';
 import { buildQr, parseQr } from '../common/ticket-qr';
 import { visibleStationIds } from '../common/hr-access';
 import { IdPipe } from '../common/id.pipe';
@@ -24,7 +24,7 @@ import {
 } from '../common/booking-rules';
 import type { InfoInput, PlanTicket, Seg } from '../common/booking-rules';
 import { assertShuttlePhoneLocked, settleShuttle, shuttleOnCancelAll, shuttleOnTransfer } from '../common/shuttle-core';
-import { movePair } from '../common/ticket-core';
+import { lockOnlineOrder, movePair, onlineHoldGuard, settleOnlineOrderAtCounter } from '../common/ticket-core';
 
 const MAX_ID = Number.MAX_SAFE_INTEGER;
 const seatNatural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }); // A2 < A10
@@ -359,10 +359,20 @@ export class BookingService {
       }
     }
     // Giữ ghế tạm (realtime): ghế người KHÁC đang giữ chưa hết hạn thì từ chối; ghế của mình hoặc hết hạn thì đặt được và xóa dòng giữ.
-    const [held] = await tx.$queryRaw<{ seat_code: string; user_name: string }[]>`
-      SELECT seat_code, user_name FROM seat_holds WHERE trip_id = ${tripId} AND seat_code = ANY(${codes}::text[]) AND user_id <> ${a.userId}::uuid AND expires_at > now() LIMIT 1`;
-    if (held) throw conflict('SEAT_HELD', `Ghế ${held.seat_code} đang được ${held.user_name} chọn — chọn ghế khác.`);
-    await tx.$executeRaw`DELETE FROM seat_holds WHERE trip_id = ${tripId} AND seat_code = ANY(${codes}::text[])`;
+    // Khách online chọn tạm theo CHẶNG (C32): chỉ chặn khi chặng của vé mới chồng chặng khách đang chọn.
+    const live = await tx.$queryRaw<{ seat_code: string; user_name: string; holder_type: string; from_station_id: bigint | null; to_station_id: bigint | null }[]>`
+      SELECT seat_code, user_name, holder_type, from_station_id, to_station_id FROM seat_holds
+      WHERE trip_id = ${tripId} AND seat_code = ANY(${codes}::text[]) AND user_id IS DISTINCT FROM ${a.userId}::uuid AND expires_at > now() ORDER BY id`;
+    if (live.length) {
+      const stopsH = await this.stopsOf(tx, tripId);
+      for (const h of live) {
+        const e = Array.isArray(ends) ? ends[codes.indexOf(h.seat_code)] : ends;
+        if (h.holder_type === 'staff' || e == null || segOverlap(segOf(stopsH, e.from, e.to), segOf(stopsH, num(h.from_station_id), num(h.to_station_id)))) {
+          throw conflict('SEAT_HELD', `Ghế ${h.seat_code} đang được ${h.user_name} chọn — chọn ghế khác.`);
+        }
+      }
+    }
+    await tx.$executeRaw`DELETE FROM seat_holds WHERE trip_id = ${tripId} AND seat_code = ANY(${codes}::text[]) AND (holder_type = 'staff' OR expires_at <= now())`;
     return seats;
   }
   /** Gán ghế TRỐNG cho vé; nếu `from` có giá trị thì đổi chủ ghế từ vé đó (tách vé / chuyển ghế). */
@@ -484,7 +494,7 @@ export class BookingService {
     // B31: mỗi lần vé đổi (đặt, bán, sửa, tách, chuyển, đặt thêm...) ghi lại chữ QR của từng ghế vé đang giữ.
     for (const st of seats) await tx.tripSeat.update({ where: { id: st.id }, data: { qr_text: qrOf(t, st.seat_code, { route: route?.label ?? trip.name, date: trip.trip_date, time: trip.departure_time, plate: vehicle?.plate ?? null }) } });
     const snap = {
-      ...omit(t, ['id', 'created_at', 'updated_at', 'hold_expires_at', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'pax_order'] as const), seat_codes: seats.map((s) => s.seat_code).join(','), seat_count: seats.length,
+      ...omit(t, ['id', 'created_at', 'updated_at', 'hold_expires_at', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'pax_order', 'payment_order_id'] as const), seat_codes: seats.map((s) => s.seat_code).join(','), seat_count: seats.length,
       sub_seat_count: seats.filter((s) => s.floor_type === 'sub').length, total_amount: t.unit_price * seats.length, paid_amount: netPaid(pays),
     };
     // C28: in lại không đổi vé; seat_codes / seat_count của dòng = các ghế được in lại, không tính là thay đổi.
@@ -585,10 +595,11 @@ export class BookingService {
   // ---------- SỬA VÉ HOLD ----------
 
   // Lấy vé đang hold; vé đã bán chỉ xem → 409 TICKET_SOLD, không có → 404.
-  private async mustHold(tx: Db, id: number) {
+  private async mustHold(tx: Db, id: number, forSell = false) {
     const t = await tx.ticket.findFirst({ where: { id: BigInt(id), status: { in: ['hold', 'sold'] } } });
     if (!t) throw notFound('Không tìm thấy vé.');
     if (t.status !== 'hold') throw conflict('TICKET_SOLD', 'Vé đã bán chỉ xem, không sửa được.');
+    if (!forSell) onlineHoldGuard([t]); // bán (thu tiền tại quầy) vé web chờ thanh toán thì được; sửa / hủy / chuyển thì chặn (R14)
     return t;
   }
 
@@ -675,7 +686,8 @@ export class BookingService {
   async sell(ctx: AuthCtx, id: number, b: SellBody) {
     return this.run(ctx, async (tx, a, st) => {
       this.need(a, st, SELL_KEYS);
-      let t = await this.mustHold(tx, id);
+      let t = await this.mustHold(tx, id, true);
+      if (t.payment_order_id != null) await lockOnlineOrder(tx, t.payment_order_id);
       const { open } = await this.sellableTrip(tx, a, t.trip_id, true);
       const log = await this.log(tx, a, 'sell', t.id, `Bán vé ${t.ticket_no}`, { seats: b.seat_codes ?? 'all', edit: !!b.edit });
       if (b.edit) {
@@ -683,7 +695,7 @@ export class BookingService {
         t = await tx.ticket.findUniqueOrThrow({ where: { id: t.id } });
       }
       await this.lockTickets(tx, [t.id]);
-      t = await this.mustHold(tx, id); // đọc lại SAU khi khóa: người bán đồng thời đã bán xong thì vé này không còn là vé đặt (409 TICKET_SOLD), không báo thành công giả
+      t = await this.mustHold(tx, id, true); // đọc lại SAU khi khóa: người bán đồng thời đã bán xong thì vé này không còn là vé đặt (409 TICKET_SOLD), không báo thành công giả
       const mine = await tx.tripSeat.findMany({ where: { ticket_id: t.id }, select: { id: true, seat_code: true }, orderBy: { id: 'asc' } });
       const want = b.seat_codes?.length ? seatList(b.seat_codes) : mine.map((s) => s.seat_code);
       const sellSeats = mine.filter((s) => want.includes(s.seat_code));
@@ -698,6 +710,7 @@ export class BookingService {
         await tx.ticket.update({ where: { id: t.id }, data: { status: 'sold', sold_at: now, sold_by: a.userId, selling_station_id: a.stationId, ...settled, updated_at: now } });
         await settleShuttle(tx, t.id); // vé sold + chặng đón có tài xế → Đã đón (TC-11)
         await this.snapshot(tx, a, t.id, 'sell', { payment: p?.id, log });
+        if (t.payment_order_id != null) await settleOnlineOrderAtCounter(tx, t.payment_order_id);
         return this.out(t);
       }
 
@@ -736,7 +749,7 @@ export class BookingService {
       if (src.group_ticket_id == null) await tx.ticket.update({ where: { id: src.id }, data: { group_ticket_id: src.id } });
       const nt = await tx.ticket.create({
         data: {
-          ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'status', 'sold_at', 'sold_by', 'selling_station_id', 'booked_by', 'booked_station_id', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'sold_phase', 'reopen_event_id', 'settled_reopen_event_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'channel', 'hold_expires_at', 'pax_order'] as const),
+          ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'status', 'sold_at', 'sold_by', 'selling_station_id', 'booked_by', 'booked_station_id', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'sold_phase', 'reopen_event_id', 'settled_reopen_event_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'channel', 'hold_expires_at', 'pax_order', 'payment_order_id'] as const),
           group_ticket_id: head, ticket_no: await this.ticketNo(tx), status: 'hold', selling_station_id: a.stationId, sold_by: a.userId, booked_station_id: a.stationId, booked_by: a.userId, ...this.phase(open),
         },
       });
@@ -766,6 +779,7 @@ export class BookingService {
       const groups = [...new Set(heads.map((h) => h.group_ticket_id).filter((g): g is bigint => g != null))];
       const all = await tx.ticket.findMany({ where: { trip_id: trip.id, status: { in: ['hold', 'sold'] }, OR: [{ id: { in: picked } }, { group_ticket_id: { in: groups } }] }, orderBy: { id: 'asc' } });
       await this.lockTickets(tx, all.map((t) => t.id));
+      onlineHoldGuard(all); // R14: vé online chờ thanh toán không hủy tay
       // B16: vé ĐÃ ĐẶT cần book/sell; vé ĐÃ BÁN chỉ cần cancel_sold_ticket (kiểm ngay dưới) — cấp riêng quyền này là đủ, không đòi thêm sell_ticket.
       const cancelsSold = all.some((t) => picked.includes(t.id) && t.status === 'sold');
       if (!cancelsSold) this.need(a, st, BOOK_KEYS);
@@ -856,6 +870,7 @@ export class BookingService {
       }
       const srcs = await tx.ticket.findMany({ where: { id: { in: srcIds }, status: { in: ['hold', 'sold'] } }, orderBy: { id: 'asc' } });
       await this.lockTickets(tx, srcs.map((t) => t.id));
+      onlineHoldGuard(srcs); // R14
       this.need(a, st, srcs.some((t) => t.status === 'sold') ? SELL_KEYS : BOOK_KEYS);
       if (from.trip.manifest && srcs.some((t) => t.status === 'sold')) this.need(a, st, ['edit_after_departure']); // chuyển vé ĐÃ BÁN trong Re-open (C13)
       const endsOf = codes.map((c) => {
@@ -884,7 +899,7 @@ export class BookingService {
         const sold = src.status === 'sold';
         const nt: TicketRow = await tx.ticket.create({
           data: {
-            ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'group_ticket_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'hold_expires_at', 'pax_order'] as const),
+            ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'group_ticket_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'hold_expires_at', 'pax_order', 'payment_order_id'] as const),
             ticket_no: await this.ticketNo(tx), transferred_from_ticket_id: src.id, trip_id: to.trip.id,
             // Cùng phơi: vé mới giữ nhóm; khác phơi: ra khỏi nhóm cũ (nhóm không vượt phơi, B27) — chỉ chuyển CẢ NHÓM mới lập nhóm mới.
             group_ticket_id: sameTrip ? src.group_ticket_id : src.group_ticket_id != null ? (newHeads.get(String(src.group_ticket_id)) ?? null) : null,
@@ -942,7 +957,7 @@ export class BookingService {
       }
       const nt = await tx.ticket.create({
         data: {
-          ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'status', 'sold_at', 'sold_by', 'selling_station_id', 'booked_by', 'booked_station_id', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'sold_phase', 'reopen_event_id', 'settled_reopen_event_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'channel', 'hold_expires_at', 'group_ticket_id', 'pax_order'] as const),
+          ...omit(src, ['id', 'ticket_no', 'created_at', 'updated_at', 'status', 'sold_at', 'sold_by', 'selling_station_id', 'booked_by', 'booked_station_id', 'booked_at', 'booked_origin_id', 'sold_origin_id', 'sold_phase', 'reopen_event_id', 'settled_reopen_event_id', 'transferred_from_ticket_id', 'restored_from_cancellation_id', 'channel', 'hold_expires_at', 'group_ticket_id', 'pax_order', 'payment_order_id'] as const),
           trip_id: trip.id, unit_price: c.unit_price, group_ticket_id: group, ticket_no: await this.ticketNo(tx), status: 'hold', restored_from_cancellation_id: c.id,
           selling_station_id: a.stationId, sold_by: a.userId, booked_station_id: a.stationId, booked_by: a.userId, ...this.phase(open),
         },
@@ -1144,16 +1159,20 @@ export class BookingService {
         if (!s || s.is_hidden || s.floor_type === 'extra') throw invalid('VALIDATION_ERROR', `Ghế ${c} không tồn tại.`);
         if (s.ticket_id != null) throw conflict('SEAT_TAKEN', `Ghế ${c} vừa có người đặt — chọn ghế khác.`);
       }
+      // Nhân viên giữ CẢ ghế: khách online đang chọn tạm ghế đó (bất kỳ chặng) thì từ chối (C32).
+      const [guestHold] = await tx.$queryRaw<{ seat_code: string }[]>`
+        SELECT seat_code FROM seat_holds WHERE trip_id = ${tid} AND seat_code = ANY(${codes}::text[]) AND holder_type = 'guest' AND expires_at > now() LIMIT 1`;
+      if (guestHold) throw conflict('SEAT_HELD', `Ghế ${guestHold.seat_code} đang được Khách online chọn — chọn ghế khác.`);
       const got = await tx.$queryRaw<{ seat_code: string; expires_at: Date }[]>`
-        INSERT INTO seat_holds (trip_id, seat_code, user_id, user_name, expires_at)
-        SELECT ${tid}::bigint, c, ${a.userId}::uuid, ${ctx.username}, now() + make_interval(secs => ${HOLD_SECS}::int) FROM unnest(${codes}::text[]) c
-        ON CONFLICT (trip_id, seat_code) DO UPDATE SET user_id = EXCLUDED.user_id, user_name = EXCLUDED.user_name, expires_at = EXCLUDED.expires_at
+        INSERT INTO seat_holds (trip_id, seat_code, holder_type, user_id, user_name, expires_at)
+        SELECT ${tid}::bigint, c, 'staff', ${a.userId}::uuid, ${ctx.username}, now() + make_interval(secs => ${HOLD_SECS}::int) FROM unnest(${codes}::text[]) c
+        ON CONFLICT (trip_id, seat_code) WHERE holder_type = 'staff' DO UPDATE SET user_id = EXCLUDED.user_id, user_name = EXCLUDED.user_name, expires_at = EXCLUDED.expires_at
           WHERE seat_holds.user_id = EXCLUDED.user_id OR seat_holds.expires_at <= now()
         RETURNING seat_code, expires_at`;
       if (got.length !== codes.length) {
         const mine = new Set(got.map((g) => g.seat_code));
         const miss = codes.find((c) => !mine.has(c))!;
-        const [by] = await tx.$queryRaw<{ user_name: string }[]>`SELECT user_name FROM seat_holds WHERE trip_id = ${tid} AND seat_code = ${miss}`;
+        const [by] = await tx.$queryRaw<{ user_name: string }[]>`SELECT user_name FROM seat_holds WHERE trip_id = ${tid} AND seat_code = ${miss} AND holder_type = 'staff'`;
         throw conflict('SEAT_HELD', `Ghế ${miss} đang được ${by?.user_name ?? 'người khác'} chọn — chọn ghế khác.`);
       }
       return { seat_codes: codes, expires_at: iso(got[0].expires_at) };
@@ -1286,7 +1305,7 @@ export class BookingService {
       const v = tot.get(x.id);
       return {
         shuttle_printed_legs: ['pickup', 'dropoff'].filter((l) => printed.some((p) => p.ticket_id === x.id && p.leg === l)),
-        ticket_id: Number(x.id), ticket_no: x.ticket_no, status: x.status, channel: x.channel, group_ticket_id: num(x.group_ticket_id), customer_name: x.customer_name, phone: x.phone, phone_extra: x.phone_extra, guest_type: x.guest_type,
+        ticket_id: Number(x.id), ticket_no: x.ticket_no, status: x.status, channel: x.channel, payment_order_id: num(x.payment_order_id), hold_expires_at: iso(x.hold_expires_at), online_pending: x.channel === 'online' && x.status === 'hold' && x.hold_expires_at != null && x.hold_expires_at.getTime() > Date.now(), group_ticket_id: num(x.group_ticket_id), customer_name: x.customer_name, phone: x.phone, phone_extra: x.phone_extra, guest_type: x.guest_type,
         first_stop: x.first_stop, last_stop: x.last_stop, from_station_id: num(x.from_station_id), to_station_id: num(x.to_station_id), pickup_stop_id: num(x.pickup_stop_id), dropoff_stop_id: num(x.dropoff_stop_id), pickup_address: x.pickup_address, dropoff_address: x.dropoff_address,
         has_luggage: x.has_luggage, luggage_note: x.luggage_note, note: x.note, unit_price: x.unit_price, is_double_seat: x.is_double_seat, zero_price_reason: x.zero_price_reason, agent_id: num(x.agent_id), agent_name: x.agent_name,
         seat_codes: (mine.get(x.id) ?? []).sort((p, q) => (order.get(p) ?? 0) - (order.get(q) ?? 0)),
@@ -1318,7 +1337,7 @@ export class BookingService {
       cancelled_by_name: cnames.get(c.cancelled_by) ?? '', cancelled_by_code: codeOf.get(c.cancelled_by) ?? '', restored_ticket_no: restoredOf.get(c.id) ?? null, customer_name: c.ticket.customer_name, phone: c.ticket.phone, first_stop: c.ticket.first_stop, last_stop: c.ticket.last_stop, guest_type: c.ticket.guest_type, pickup_address: c.ticket.pickup_address, dropoff_address: c.ticket.dropoff_address, note: c.ticket.note, refund_amount: refundOf.get(c.id) ?? 0,
     }));
 
-    // Gợi ý trạm đi / đến: trạm của tuyến + trạm đi / đến / nhận thêm của phơi.
+    // Gợi ý trạm đi / đến: trạm của tuyến + trạm đi / đến / nhận thêm của phơi. Trạm ĐẾN gồm cả trạm đến lẫn trạm có thể nhận (route_pickup_stations + trip_pickup_stations), như trạm đi.
     const route = t.route_id == null ? null : await this.db.route.findUnique({ where: { id: t.route_id }, include: { from: true, to: true, pickup: true } });
     const pickups = await this.db.tripPickupStation.findMany({ where: { trip_id: t.id }, orderBy: [{ seq: 'asc' }, { station_id: 'asc' }] });
     // C15 LUẬT TRẠM: lên = lộ trình trừ trạm cuối, xuống = lộ trình trừ trạm đầu (mọi trạm trên lộ trình đều lên / xuống được, đúng chiều).
@@ -1331,9 +1350,10 @@ export class BookingService {
     const stopNames = new Map((await this.db.station.findMany({ where: { id: { in: stopIds } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     const route_stops = stopIds.map((sid, i) => ({ station_id: Number(sid), name: stopNames.get(sid) ?? '', kind: i === 0 ? 'start' : i === stopIds.length - 1 ? 'end' : 'pickup' }));
     const fares = await this.db.stationPrice.findMany({ where: { vehicle_type_id: t.vehicle_type_id, from_station_id: { in: fromIds }, to_station_id: { in: toIds } } });
-    const holdRows = await this.db.$queryRaw<{ seat_code: string; user_id: string; user_name: string; expires_at: Date }[]>`
-      SELECT seat_code, user_id::text AS user_id, user_name, expires_at FROM seat_holds WHERE trip_id = ${t.id} AND expires_at > now() ORDER BY seat_code`;
-    const holds = holdRows.map((h) => ({ seat_code: h.seat_code, mine: h.user_id === ctx.userId, by_name: h.user_name, expires_at: iso(h.expires_at) }));
+    const holdRows = await this.db.$queryRaw<{ seat_code: string; user_id: string | null; user_name: string; expires_at: Date; holder_type: string; from_station_id: bigint | null; to_station_id: bigint | null }[]>`
+      SELECT seat_code, user_id::text AS user_id, user_name, expires_at, holder_type, from_station_id, to_station_id FROM seat_holds WHERE trip_id = ${t.id} AND expires_at > now() ORDER BY seat_code, id`;
+    // `online` = khách đang chọn tạm theo chặng (from/to); nhân viên giữ cả ghế (from/to = null).
+    const holds = holdRows.map((h) => ({ seat_code: h.seat_code, mine: h.user_id != null && h.user_id === ctx.userId, by_name: h.user_name, expires_at: iso(h.expires_at), online: h.holder_type === 'guest', from_station_id: num(h.from_station_id), to_station_id: num(h.to_station_id) }));
     // Danh sách In lại vé của phơi, mới nhất trước (thông tin khách lấy từ vé lúc in).
     const rps = await this.db.ticketReprint.findMany({ where: { trip_id: t.id }, orderBy: { id: 'desc' }, include: { ticket: true } });
     const rpNames = await this.names(this.db, rps.map((r) => r.printed_by));

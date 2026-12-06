@@ -1,0 +1,47 @@
+/* Thẻ cảnh báo cố định ở góc dưới bên trái, trên các khung / hộp thoại thường (z-index dưới lớp Toast). */
+.box {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1900;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-brand);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.text b {
+  font-size: 14px;
+}
+.text span {
+  color: var(--color-text-muted);
+}
+.time {
+  flex: none;
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-brand);
+}
+.box button {
+  flex: none;
+}
+@media (max-width: 520px) {
+  .box {
+    flex-wrap: wrap;
+  }
+}

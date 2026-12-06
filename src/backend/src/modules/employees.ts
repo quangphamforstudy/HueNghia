@@ -6,8 +6,8 @@ import { Body, Controller, Get, Injectable, Param, Patch, Post, Query, Res } fro
 import type { Response } from 'express';
 import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
-import { ArrayMaxSize, IsArray, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
-import type { Employee, EmployeeScopeRegion, EmployeeStation } from '@prisma/client';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import type { Employee, EmployeeScopeRegion, EmployeeStation, Prisma } from '@prisma/client';
 import { Db, PrismaService } from '../prisma.service';
 import { assertFresh, conflict, forbidden, invalid, notFound } from '../common/api-error';
 import { ActivityService, revokeSessions } from '../common/activity';
@@ -27,6 +27,18 @@ class ListQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) offset?: number;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
+  // C31: bộ lọc phía server (cùng quy tắc limit / q / X-Total-Count).
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(32767) employee_type_id?: number;
+  @IsOptional() @IsString() @MaxLength(50) status_code?: string;
+  /** Trạm làm việc: gán lẻ HOẶC trạm của khu vực đang gán (như `worksAtStation` của frontend). */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(MAX_ID) station_id?: number;
+  @IsOptional() @IsString() @MaxLength(32) region_key?: string;
+  /** `1` = không có trạm lẫn khu vực. */
+  @IsOptional() @IsIn(['1']) unassigned?: string;
+  /** `1` = chỉ nhân viên chưa có tài khoản (ô chọn khi tạo tài khoản). */
+  @IsOptional() @IsIn(['1']) without_account?: string;
+  /** Danh sách mã nhân viên cách nhau dấu phẩy (tối đa 200). */
+  @IsOptional() @Matches(/^\d{1,15}(,\d{1,15}){0,199}$/, { message: 'ids phải là danh sách số cách nhau dấu phẩy.' }) ids?: string;
 }
 
 // Body tạo / sửa nhân viên: loại, họ tên, liên hệ, bằng lái, ngày vào / nghỉ, trạng thái, trạm làm việc (có trạm chính), khu vực phụ trách.
@@ -109,13 +121,28 @@ export class EmployeesService {
   // Có `limit`/`q`: trả đúng trang đó và tổng số dòng khớp (để FE chia trang); không có thì như cũ, trả hết.
   async list(q: ListQuery = {}) {
     const s = q.q?.trim();
-    const where = s ? { OR: [
-      { employee_code: { contains: s, mode: 'insensitive' as const } }, { full_name: { contains: s, mode: 'insensitive' as const } },
-      { phone_number: { contains: s } }, { user: { is: { username: { contains: s, mode: 'insensitive' as const } } } },
-    ] } : undefined;
+    const and: Prisma.EmployeeWhereInput[] = [];
+    if (s) and.push({ OR: [
+      { employee_code: { contains: s, mode: 'insensitive' } }, { full_name: { contains: s, mode: 'insensitive' } },
+      { phone_number: { contains: s } }, { user: { is: { username: { contains: s, mode: 'insensitive' } } } },
+    ] });
+    if (q.employee_type_id != null) and.push({ employee_type_id: q.employee_type_id });
+    if (q.status_code) and.push({ status_code: q.status_code });
+    if (q.station_id != null) {
+      const st = await this.db.station.findUnique({ where: { id: BigInt(q.station_id) }, select: { region_id: true } });
+      and.push({ OR: [
+        { stations: { some: { station_id: BigInt(q.station_id), valid_to: null } } },
+        ...(st ? [{ regions: { some: { region_id: st.region_id, valid_to: null } } }] : []),
+      ] });
+    }
+    if (q.region_key) and.push({ regions: { some: { valid_to: null, region: { code: q.region_key } } } });
+    if (q.unassigned) and.push({ stations: { none: { valid_to: null } }, regions: { none: { valid_to: null } } });
+    if (q.without_account) and.push({ user: { is: null } });
+    if (q.ids) and.push({ id: { in: q.ids.split(',').map(BigInt) } });
+    const where: Prisma.EmployeeWhereInput | undefined = and.length ? { AND: and } : undefined;
     const [rows, total] = await Promise.all([
       this.db.employee.findMany({ where, orderBy: { id: 'asc' }, include: EMP_INCLUDE, ...(q.limit ? { take: q.limit, skip: q.offset ?? 0 } : {}) }),
-      q.limit || s ? this.db.employee.count({ where }) : Promise.resolve(null),
+      q.limit || where ? this.db.employee.count({ where }) : Promise.resolve(null),
     ]);
     return { items: rows.map(view), total };
   }

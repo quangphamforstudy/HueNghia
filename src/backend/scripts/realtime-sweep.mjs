@@ -23,7 +23,8 @@ class Client {
 const code = (r) => r.j?.error?.code;
 const sfx = Date.now().toString().slice(-6);
 const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-const psql = (sql) => execSync(`docker exec huenghia-db-1 psql -U huenghia -d ${process.env.TESTDB ?? 'huenghia'} -c "${sql}"`, { stdio: 'pipe' });
+if (!/test|clean|c32/.test(process.env.TESTDB ?? '')) { console.error('Đặt TESTDB là DB test (tên chứa test|clean|c32); không chạy trên DB thật.'); process.exit(2); }
+const psql = (sql) => execSync(`docker exec huenghia-db-1 psql -U huenghia -d ${process.env.TESTDB} -c "${sql}"`, { stdio: 'pipe' });
 
 // ---------- dữ liệu ----------
 const admin = new Client();

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePermission } from '@/entities/session';
-import { CANCEL_KIND_OPTIONS, CancelKindBadge, HOUR_SLOTS, noteWithReason, PaxRoute, ticketApi, ticketQueries } from '@/entities/ticket';
+import { bookedByLabel, CANCEL_KIND_OPTIONS, CancelKindBadge, HOUR_SLOTS, noteWithReason, PaxRoute, soldByLabel, ticketApi, ticketQueries } from '@/entities/ticket';
 import type { CancelKind, HistoryFilterOptions, HistoryQuery, HistoryRow, HourSlot } from '@/entities/ticket';
 import { dataOr, defineQuery, useQuery } from '@/shared/api';
 import { DEFAULT_PAGE_SIZE, formatDate, formatDateTime, formatMoney, usePersistedState, useUrlKeyword } from '@/shared/lib';
@@ -61,16 +61,24 @@ const actedCell = (at: number | null) => {
   return <DateTimeCell date={date} time={time} />;
 };
 
-/** Thẻ người đặt (vàng) / người bán (đỏ) hiện MÃ nhân viên (getStaffCode của bản cũ), tên + trạm ở tooltip; vé còn giữ chỗ chưa có người bán thì "—" (B34). */
+/**
+ * Thẻ người đặt (vàng) / người bán (đỏ) hiện MÃ nhân viên (getStaffCode của bản cũ), tên + trạm ở tooltip; vé còn giữ chỗ chưa có người bán thì "—" (B34).
+ * Vé đặt qua website (channel = online): cả cột người đặt lẫn người bán (khi đã bán) hiện tag xanh ngọc "Online" thay cho nhân viên (ERD_ThanhToanOnline R12).
+ */
 function StaffTags({ r }: { r: HistoryRow }) {
+  const booked = bookedByLabel(r);
+  const sold = soldByLabel(r);
   return (
     <div className={s.staffStack}>
-      <span className={cx(s.staffTag, s.staffBook)} title={`Người đặt: ${r.bookedByName || '—'}${r.bookedStationName ? ` • ${r.bookedStationName}` : ''}`}>
-        {r.bookedByCode || r.bookedByName || '—'}
+      <span
+        className={cx(s.staffTag, booked.online ? s.staffOnline : s.staffBook)}
+        title={booked.online ? 'Vé đặt online qua website' : `Người đặt: ${r.bookedByName || '—'}${r.bookedStationName ? ` • ${r.bookedStationName}` : ''}`}
+      >
+        {booked.text || '—'}
       </span>
-      {r.soldByCode || r.soldByName ? (
-        <span className={cx(s.staffTag, s.staffSell)} title={`Người bán: ${r.soldByName || '—'}`}>
-          {r.soldByCode || r.soldByName}
+      {sold.text ? (
+        <span className={cx(s.staffTag, sold.online ? s.staffOnline : s.staffSell)} title={sold.online ? 'Vé đặt online, thanh toán qua website' : `Người bán: ${r.soldByName || '—'}`}>
+          {sold.text}
         </span>
       ) : (
         <span className={cx(s.staffTag, s.staffEmpty)}>—</span>

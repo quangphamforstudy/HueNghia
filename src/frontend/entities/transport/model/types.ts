@@ -51,6 +51,8 @@ export interface VehicleType {
   seatCount: number;
   /** null nếu loại xe không chở khách. */
   defaultLayoutId: number | null;
+  /** Tiện nghi hiện trên trang khách (Wifi, sạc USB…): tối đa 20 mục × 50 ký tự; rỗng = trang khách ẩn dòng tiện nghi. */
+  amenities: string[];
   isActive: boolean;
   deletedAt: number | null;
 }

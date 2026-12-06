@@ -883,6 +883,33 @@
   border: 2px dashed #d97706 !important;
   background: #fffbeb;
 }
+/* Kênh ONLINE = xanh ngọc (teal): không trùng màu trạng thái (vàng / đỏ / xám / xanh lá), xanh dương "đang chọn" / Rước đường, tím Trung chuyển, cam.
+   Thẻ vẫn tô theo trạng thái; kênh online chỉ thêm nhãn teal và dải teal ở mép trái thẻ. */
+.seatVars,
+.main {
+  --seat-online: #0e7490;
+  --seat-online-bg: #cffafe;
+}
+.onlineTag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--seat-online-bg);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--seat-online);
+  white-space: nowrap;
+}
+.seatOnline::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 6px;
+  border-radius: 0 6px 6px 0;
+  background: var(--seat-online);
+  pointer-events: none;
+}
 .heldTag {
   max-width: 100%;
   overflow: hidden;

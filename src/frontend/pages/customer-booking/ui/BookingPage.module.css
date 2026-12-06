@@ -235,8 +235,9 @@
 }
 .station {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
+  min-height: 64px;
   margin-bottom: 8px;
   padding: 12px;
   border: 1px solid var(--color-border);
@@ -293,7 +294,9 @@
   color: var(--color-text-muted);
   font-size: 13px;
   font-style: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tag {
   align-self: flex-start;
@@ -786,6 +789,16 @@
 .req {
   color: var(--color-danger);
 }
+.fieldNote {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.field input[readonly] {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+}
 .opt {
   color: var(--color-text-muted);
   font-weight: 500;
@@ -826,11 +839,12 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin: 4px 0 0;
-  padding: 12px 14px;
+  margin: 16px 0 14px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface-subtle);
+  line-height: 1.5;
   color: var(--color-text-subtle);
   font-size: 13.5px;
 }

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { canAccessPath, useSession } from '@/entities/session';
-import { ticketQueries } from '@/entities/ticket';
+import { bookedByLabel, soldByLabel, ticketQueries } from '@/entities/ticket';
 import type { HistoryRow, SeatView, Ticket, TripSeat } from '@/entities/ticket';
 import { EMPTY_FILTERS, filterRows, transshipQueries } from '@/entities/transship';
 import { useQuery } from '@/shared/api';
@@ -58,6 +58,10 @@ function toCard(r: HistoryRow): { seat: TripSeat; ticket: Ticket; view: SeatView
     createdAt: null,
     updatedAt: r.actedAt,
     paxOrder: null,
+    channel: r.channel,
+    onlinePending: false,
+    holdExpiresAt: null,
+    paymentOrderId: null,
   };
   const seat: TripSeat = {
     seatCode: r.seatCodes[0] ?? '',
@@ -178,7 +182,7 @@ export function CustomerSearchPage() {
                   picked={false}
                   groupSeats={null}
                   canCancel={false}
-                  staff={{ booked: r.bookedByCode || r.bookedByName, sold: r.soldByCode || r.soldByName }}
+                  staff={{ booked: bookedByLabel(r).text, sold: soldByLabel(r).text }}
                   onClick={() => openTrip(r, `&focus=${r.ticketId}`)}
                   onFoot={() => openTrip(r, `&ticket=${r.ticketId}`)}
                   onCancel={() => undefined}

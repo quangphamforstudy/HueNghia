@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { storefrontQueries } from '@/entities/storefront';
+import { AccountMenu } from '@/features/customer-auth';
 import { useQuery } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { cx } from '@/shared/ui';
@@ -40,15 +41,18 @@ export function CustomerLayout() {
           ) : (
             <span />
           )}
-          <Link className={s.topLink} to={ROUTES.customerLookup}>
-            Tra cứu vé
-          </Link>
+          <div className={s.topRight}>
+            <AccountMenu />
+            <Link className={s.topLink} to={ROUTES.customerLookup}>
+              Tra cứu vé
+            </Link>
+          </div>
         </div>
       </div>
 
       <header className={s.header}>
         <div className={cx(s.container, s.headerRow)}>
-          <Link to={ROUTES.customer} className={s.brand} aria-label={`${name} — trang chủ`}>
+          <Link to={ROUTES.customer} className={s.brand} aria-label={`${name} Đặt vé xe khách online — trang chủ`}>
             <span className={s.brandBadge}>{BUS}</span>
             <span className={s.brandText}>
               <b>{name.toUpperCase()}</b>

@@ -32,3 +32,9 @@ export interface MockTripCrew {
  * đọc thẳng trips.vehicle_id / driver_id / helper_id.
  */
 export const mockTripCrew = new Map<number, MockTripCrew>();
+
+/**
+ * Khách đang đăng nhập trong kho giả (entity customer-account ghi lúc đăng nhập / đăng xuất; kho giả Đặt vé đọc để biết ai đặt vé và liệt kê
+ * đơn của người đó — hai entity không import chéo nhau). Chỉ dev; backend thật dùng cookie phiên khách.
+ */
+export const mockCustomerSession: { phone: string | null; name: string } = { phone: null, name: '' };

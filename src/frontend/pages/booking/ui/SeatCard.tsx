@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import type { KeyboardEvent } from 'react';
-import { noteWithReason, phonesOf, seatLabel, shortStop, shuttleTicketPrinted } from '@/entities/ticket';
+import { isOnlinePending, noteWithReason, onlinePendingNote, phonesOf, seatLabel, shortStop, shuttleTicketPrinted } from '@/entities/ticket';
 import type { SeatView, Ticket, TripSeat } from '@/entities/ticket';
 import { formatDateTime } from '@/shared/lib';
 import { cx } from '@/shared/ui';
@@ -79,7 +79,7 @@ export const SeatCard = memo(function SeatCard({
       aria-label={`Ghế ${name}${ticket ? ` — ${ticket.customerName || 'khách'} (${view === 'boarded' ? 'đã lên xe' : view === 'sold' ? 'đã bán' : view === 'hold' ? 'đã đặt' : 'giá 0đ'})` : heldBy ? ` — ${heldBy} đang chọn` : ' — trống'}`}
       data-seat-card=""
       data-focus={focused || undefined}
-      className={cx(s.seatCard, s[`v_${view}`], picked && s.seatPicked, focused && s.seatFocus, heldBy && !picked && s.seatHeld)}
+      className={cx(s.seatCard, s[`v_${view}`], picked && s.seatPicked, focused && s.seatFocus, heldBy && !picked && s.seatHeld, ticket?.channel === 'online' && s.seatOnline)}
       onClick={(e) => onClick(seat, e.ctrlKey || e.metaKey)}
       onKeyDown={onKey}
     >
@@ -108,6 +108,17 @@ export const SeatCard = memo(function SeatCard({
           )}
         </span>
         <span className={s.seatTopRight}>
+          {ticket && isOnlinePending(ticket) ? (
+            <span className={s.onlineTag} title={onlinePendingNote(ticket, formatDateTime)}>
+              Chờ TT online
+            </span>
+          ) : (
+            ticket?.channel === 'online' && (
+              <span className={s.onlineTag} title="Vé khách đặt qua website, đã thanh toán online">
+                Online
+              </span>
+            )
+          )}
           {heldBy && (
             <span className={s.heldTag} title={`${heldBy} đang chọn ghế này (giữ tạm tối đa 5 phút)`}>
               {heldBy} đang chọn

@@ -1,4 +1,5 @@
-export { request, isAbortError, setUnauthorizedHandler, setRequestInterceptor } from './httpClient';
+export { countsAsActivity, getLastApiActivityAt, isBackgroundPoll, markApiActivity, subscribeApiActivity } from './activity';
+export { request, requestWithHeaders, isAbortError, setUnauthorizedHandler, setRequestInterceptor } from './httpClient';
 export type { RequestOptions, RequestInterceptor } from './httpClient';
 export { ApiError, isApiError, InvalidResponseError, UserFacingError, describeError } from './apiError';
 export {
@@ -28,6 +29,6 @@ export { clearQueryCache, defineQuery, OPERATION_WRITES, queryClient, refreshAct
 export { openServerEvents, useServerEvents } from './serverEvents';
 export { useServerEventsHealthy } from './serverEventsHealth';
 export type { QueryDef } from './queryClient';
-export { mockApiError, mockCheckFresh, mockTripCrew, mockTripStatus } from './mockKit';
+export { mockApiError, mockCheckFresh, mockCustomerSession, mockTripCrew, mockTripStatus } from './mockKit';
 export type { MockTripCrew } from './mockKit';
 export type { QueryState } from './hooks';

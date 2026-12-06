@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { byOrder } from '@/entities/network';
-import { canSwitchDirection, directionPath, pickRoute, suggestTripName } from '@/entities/trip';
+import { canSwitchDirection, directionPath, MAX_DURATION_MIN, MIN_DURATION_MIN, pickRoute, suggestTripName } from '@/entities/trip';
 import type { Errors, TripPlanField, TripPlanInput } from '@/entities/trip';
 import { formatMoney } from '@/shared/lib';
 import { ak, cx, FieldError, fieldA11y, FormSection, OrderBadge, PickOrderList, SearchSelect } from '@/shared/ui';
@@ -279,6 +279,22 @@ export function PlanFields<F extends TripPlanInput>({
         </div>
       </div>
       {middle}
+      <div className={ak.fld}>
+        <label htmlFor={id('durationMin')}>Thời lượng chạy dự kiến (phút)</label>
+        <input
+          type="number"
+          min={MIN_DURATION_MIN}
+          max={MAX_DURATION_MIN}
+          step={1}
+          {...fieldA11y(id('durationMin'), errors.durationMin)}
+          value={form.durationMin ?? ''}
+          disabled={readOnly}
+          placeholder="VD: 360 (6 giờ)"
+          onChange={(e) => onChange({ durationMin: e.target.value === '' ? null : Number(e.target.value) })}
+        />
+        <div className={ak.fieldHint}>Trang khách dùng để hiện giờ đến. Để trống thì trang khách ẩn giờ đến.</div>
+        <FieldError id={id('durationMin')} error={errors.durationMin} />
+      </div>
       <div className={ak.fld}>
         <label htmlFor={id('note')}>Ghi chú</label>
         <input

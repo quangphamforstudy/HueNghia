@@ -1,4 +1,4 @@
-import { bulkCall, asRow, asRows, nullIfEmpty, optNum, optStr, optTime, reqBool, reqEnum, reqNum, reqStr, request } from '@/shared/api';
+import { bulkCall, asRow, asRows, nullIfEmpty, optNum, optStr, optTime, reqBool, reqEnum, reqNum, reqStr, reqStrList, request } from '@/shared/api';
 import type { Row } from '@/shared/api';
 import { normalizePlate } from '../model/lib';
 import type { LayoutSeat, SeatLayout, SeatLayoutInput, Vehicle, VehicleInput, VehicleScope, VehicleStaff, VehicleType, VehicleTypeInput } from '../model/types';
@@ -53,6 +53,7 @@ const toVehicleType = (r: Row): VehicleType => ({
   isCargo: reqBool(r, 'is_cargo'),
   seatCount: optNum(r, 'seat_count') ?? 0, // null khi loại xe dùng sơ đồ
   defaultLayoutId: optNum(r, 'default_layout_id'),
+  amenities: r.amenities == null ? [] : reqStrList(r, 'amenities'),
   isActive: reqBool(r, 'is_active'),
   deletedAt: optTime(r, 'deleted_at'),
 });
@@ -125,6 +126,7 @@ function typeBody(i: VehicleTypeInput) {
     seat_count: !i.isPassenger ? 0 : i.defaultLayoutId != null ? null : i.seatCount,
     // ERD CHECK: không chở khách thì không có sơ đồ mặc định.
     default_layout_id: i.isPassenger ? i.defaultLayoutId : null,
+    amenities: i.amenities,
     is_active: i.isActive,
   };
 }

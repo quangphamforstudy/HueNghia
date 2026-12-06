@@ -1,4 +1,4 @@
-import { mockApiError } from '@/shared/api';
+import { mockApiError, mockCustomerSession } from '@/shared/api';
 
 /**
  * Dữ liệu giả CHO TRANG KHÁCH HÀNG khi chạy dev không có backend (VITE_DEV_MOCK_DATA=true). Lưu trong bộ nhớ trang (F5 là về ban đầu);
@@ -33,16 +33,50 @@ const STATIONS: MockStation[] = [
   { id: 7, regionId: 3, name: 'Bến xe Cần Thơ', address: '91B Nguyễn Văn Linh, Q. Ninh Kiều' },
 ];
 
+/** Phần cài đặt của SITE (không kèm văn phòng) — dạng GET / PUT /admin/site-settings trả về. */
+const ADMIN_KEYS = [
+  'hotline',
+  'email',
+  'company_name',
+  'slogan',
+  'max_seats',
+  'online_payment_enabled',
+  'online_booking_cutoff_minutes',
+  'online_max_open_orders_per_ip',
+  'online_max_orders_per_ip_per_hour',
+  'online_captcha_enabled',
+];
+/** Khóa chỉ đọc: hạn giữ chỗ cố định 15 phút và hạn giữ tối thiểu 5 phút (backend từ chối ghi giá trị khác). */
+const SITE_SETTINGS = (): Row => ({ ...Object.fromEntries(ADMIN_KEYS.map((k) => [k, SETTINGS[k]])), online_hold_minutes: 15, online_min_hold_minutes: 5 });
+
 const SITE: Row = {
   hotline: '1900 6067',
   email: 'hotro@huenghia.vn',
   company_name: 'Nhà xe Huệ Nghĩa',
   slogan: 'Đặt vé xe khách Sài Gòn – An Giang nhanh chóng',
+  max_seats: 10,
+  hold_minutes: 15,
+  online_payment_enabled: true,
+  booking_cutoff_minutes: 60,
   offices: [
     { name: 'Văn phòng TP. Hồ Chí Minh', address: STATIONS[0].address },
     { name: 'Văn phòng Long Xuyên', address: STATIONS[3].address },
     { name: 'Văn phòng Châu Đốc', address: STATIONS[4].address },
   ],
+};
+
+/** Cài đặt admin sửa được (PUT /admin/site-settings); `SITE` (công khai) lấy lại các giá trị liên quan mỗi lần lưu. */
+const SETTINGS: Row = {
+  hotline: SITE.hotline,
+  email: SITE.email,
+  company_name: SITE.company_name,
+  slogan: SITE.slogan,
+  max_seats: SITE.max_seats,
+  online_payment_enabled: true,
+  online_booking_cutoff_minutes: 60,
+  online_max_open_orders_per_ip: 3,
+  online_max_orders_per_ip_per_hour: 10,
+  online_captcha_enabled: true,
 };
 
 const AMENITIES = ['Wifi miễn phí', 'Nước uống', 'Chăn đắp', 'Sạc USB'];
@@ -133,12 +167,59 @@ interface MockTicket extends Row {
 }
 const tickets: MockTicket[] = [];
 let ticketSeq = 1000;
+/** Trạng thái đơn thanh toán theo mã đơn (mock: đặt xong là 'awaiting_payment', bấm thanh toán là 'paid'). */
+const orderStatus = new Map<string, string>();
+/** Trạng thái tin vé gửi Zalo theo mã đơn (mock: gửi xong ngay khi đơn được thanh toán). */
+const zaloStatus = new Map<string, string>();
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+const shuttleMockDelta = (stationId: number) => (stationId === 3 ? -10_000 : stationId === 6 ? 10_000 : 0);
 
 const stationRow = (s: MockStation, kind: 'main' | 'shuttle') => ({ id: s.id, name: s.name, address: s.address, kind });
 
 export function handleStorefrontMock(path: string, method: string, body: unknown): unknown {
+  if (path === '/admin/site-settings') {
+    if (method === 'GET') return SITE_SETTINGS();
+    if (method === 'PUT') {
+      const b = (body ?? {}) as Row;
+      for (const k of ADMIN_KEYS) if (b[k] !== undefined) SETTINGS[k] = b[k];
+      for (const k of ['hotline', 'email', 'company_name', 'slogan', 'max_seats']) SITE[k] = SETTINGS[k];
+      SITE.online_payment_enabled = SETTINGS.online_payment_enabled;
+      SITE.booking_cutoff_minutes = SETTINGS.online_booking_cutoff_minutes;
+      return SITE_SETTINGS();
+    }
+  }
+  // "Vé của tôi" (phiên khách do kho giả Tài khoản khách giữ): đơn của khách đang đăng nhập + gửi lại tin vé Zalo.
+  if (path.startsWith('/customer/orders')) {
+    const phone = mockCustomerSession.phone;
+    if (!phone) throw mockApiError(401, 'UNAUTHORIZED', 'Bạn chưa đăng nhập.');
+    const resend = /^\/customer\/orders\/([^/]+)\/resend-zalo$/.exec(path);
+    if (method === 'POST' && resend) {
+      const code = decodeURIComponent(resend[1]);
+      if (!tickets.some((x) => x.order_code === code && x.phone === phone)) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+      if (orderStatus.get(code) !== 'paid') throw mockApiError(409, 'ORDER_NOT_PAID', 'Đơn chưa thanh toán nên chưa có vé để gửi.');
+      zaloStatus.set(code, 'sent');
+      return { zalo_status: 'sent' };
+    }
+    if (method === 'GET' && path.split('?')[0] === '/customer/orders') {
+      return [...tickets]
+        .reverse()
+        .filter((x) => x.phone === phone)
+        .map((x) => ({
+          order_code: x.order_code,
+          status: orderStatus.get(String(x.order_code)) ?? 'awaiting_payment',
+          total_amount_vnd: x.total,
+          created_at: x.created_at,
+          hold_expires_at: x.hold_until,
+          trip: { route_label: x.route_label, depart_date: x.depart_date, depart_time: x.depart_time },
+          ticket_nos: [x.ticket_no],
+          seat_codes: x.seat_codes,
+          zalo_status: zaloStatus.get(String(x.order_code)) ?? 'none',
+        }));
+    }
+    return undefined;
+  }
   if (!path.startsWith('/public/')) return undefined;
   const [pathname, query = ''] = path.split('?');
   const q = new URLSearchParams(query);
@@ -196,6 +277,18 @@ export function handleStorefrontMock(path: string, method: string, body: unknown
           };
         });
     }
+    const shuttleMatch = /^\/public\/trips\/(\d+)\/shuttle-stations$/.exec(pathname);
+    if (shuttleMatch) {
+      const t = findTrip(Number(shuttleMatch[1]));
+      if (!t) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy chuyến xe.');
+      // Trạm trung chuyển cùng tỉnh đi (đón) / tỉnh đến (trả) của chuyến; giá mô phỏng: Ngã tư Bình Phú rẻ hơn 10.000đ, Mỹ Hội Đông đắt hơn 10.000đ, còn lại bằng giá chuyến.
+      const [fromRegion, toRegion] = t.key.split('-').map(Number);
+      const option = (s: MockStation) => ({ id: s.id, name: s.name, address: s.address, price: t.row[3] + shuttleMockDelta(s.id) });
+      return {
+        pickups: STATIONS.filter((s) => s.shuttle && s.regionId === fromRegion).map(option),
+        dropoffs: STATIONS.filter((s) => s.shuttle && s.regionId === toRegion).map(option),
+      };
+    }
     const seatsMatch = /^\/public\/trips\/(\d+)\/seats$/.exec(pathname);
     if (seatsMatch) {
       const t = findTrip(Number(seatsMatch[1]));
@@ -205,15 +298,56 @@ export function handleStorefrontMock(path: string, method: string, body: unknown
     if (pathname === '/public/tickets/lookup') {
       const no = (q.get('ticket_no') ?? '').toUpperCase();
       const phone = q.get('phone') ?? '';
-      const hit = tickets.find((x) => x.ticket_no === no && x.phone === phone);
+      const orderNo = (q.get('order_code') ?? '').toUpperCase();
+      const hit = tickets.find((x) => (orderNo ? x.order_code === orderNo : x.ticket_no === no) && x.phone === phone);
       if (!hit) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy vé phù hợp. Kiểm tra lại mã vé và số điện thoại.');
       return hit;
     }
     return undefined;
   }
 
+  const orderMatch = /^\/public\/payment-orders\/([^/]+)(\/pay|\/cancel)?$/.exec(pathname);
+  if (orderMatch) {
+    const code = decodeURIComponent(orderMatch[1]);
+    const hit = tickets.find((x) => x.order_code === code);
+    if (!hit) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+    const view = () => ({
+      order_code: code,
+      status: orderStatus.get(code) ?? 'awaiting_payment',
+      total_amount_vnd: hit.total,
+      hold_expires_at: hit.hold_until,
+      trip: { route_label: hit.route_label, depart_date: hit.depart_date, depart_time: hit.depart_time, vehicle_type: hit.vehicle_type },
+      contact_name: hit.passenger_name,
+      contact_phone: hit.phone,
+      pickup_name: hit.pickup_name,
+      shuttle_pickup_name: hit.shuttle_pickup_name,
+      shuttle_dropoff_name: hit.shuttle_dropoff_name,
+      dropoff_name: hit.dropoff_name,
+      tickets: [{ ticket_no: hit.ticket_no, seat_codes: hit.seat_codes, amount: hit.total }],
+      zalo_status: zaloStatus.get(code) ?? 'none',
+    });
+    if (method === 'GET') return view();
+    if (method === 'POST' && orderMatch[2] === '/pay') {
+      if (orderStatus.get(code) !== 'awaiting_payment') throw mockApiError(409, 'ORDER_NOT_PAYABLE', 'Đơn không còn ở trạng thái chờ thanh toán.');
+      // Mock cổng VNPAY: coi như khách trả tiền xong rồi được chuyển về trang kết quả.
+      orderStatus.set(code, 'paid');
+      zaloStatus.set(code, 'sent');
+      hit.status = 'sold';
+      return { checkout_url: `${window.location.origin}/khach/thanh-toan/ket-qua?ma=${code}`, expires_at: hit.hold_until };
+    }
+    if (method === 'POST' && orderMatch[2] === '/cancel') {
+      if (orderStatus.get(code) === 'awaiting_payment') {
+        orderStatus.set(code, 'cancelled');
+        hit.status = 'cancelled';
+      }
+      return view();
+    }
+  }
+
   if (method === 'POST' && pathname === '/public/bookings') {
     const b = body as Row;
+    // Đặt vé online bắt buộc đăng nhập; SĐT liên hệ lấy từ tài khoản (backend bỏ qua / kiểm `phone` trong body).
+    if (!mockCustomerSession.phone) throw mockApiError(401, 'LOGIN_REQUIRED', 'Vui lòng đăng nhập để đặt vé.');
     const t = findTrip(Number(b.trip_id));
     if (!t) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy chuyến xe.');
     const codes = Array.isArray(b.seat_codes) ? (b.seat_codes as string[]) : [];
@@ -225,9 +359,10 @@ export function handleStorefrontMock(path: string, method: string, body: unknown
     justBooked.set(t.id, taken);
     const pickup = STATIONS.find((s) => s.id === Number(b.pickup_station_id));
     const dropoff = STATIONS.find((s) => s.id === Number(b.dropoff_station_id));
-    const raw = String(b.phone ?? '').replace(/\D/g, '');
+    const raw = mockCustomerSession.phone ?? '';
     const ticket: MockTicket = {
       ticket_no: `HN${++ticketSeq}${pad(codes.length)}`,
+      order_code: `VNPAYTEST${'ABCDEFGH'[ticketSeq % 8]}${'ABCDEFGH'[(ticketSeq >> 3) % 8]}${'ABCDEFGH'[(ticketSeq >> 6) % 8]}`,
       status: 'hold',
       route_label: `${regionName(Number(t.key.split('-')[0]))} – ${regionName(Number(t.key.split('-')[1]))}`,
       depart_date: t.date,
@@ -235,13 +370,17 @@ export function handleStorefrontMock(path: string, method: string, body: unknown
       vehicle_type: t.row[2],
       seat_codes: codes,
       pickup_name: pickup?.name ?? '',
+      shuttle_pickup_name: STATIONS.find((s) => s.id === Number(b.shuttle_pickup_station_id))?.name ?? '',
+      shuttle_dropoff_name: STATIONS.find((s) => s.id === Number(b.shuttle_dropoff_station_id))?.name ?? '',
       dropoff_name: dropoff?.name ?? '',
       passenger_name: String(b.passenger_name ?? ''),
-      phone: raw.startsWith('84') ? `0${raw.slice(2)}` : raw,
-      total: t.row[3] * codes.length,
+      phone: raw,
+      total: (t.row[3] + shuttleMockDelta(Number(b.shuttle_pickup_station_id)) + shuttleMockDelta(Number(b.shuttle_dropoff_station_id))) * codes.length,
+      created_at: new Date().toISOString(),
       hold_until: new Date(Date.now() + 30 * 60_000).toISOString(),
     };
     tickets.push(ticket);
+    orderStatus.set(String(ticket.order_code), 'awaiting_payment');
     return ticket;
   }
   return undefined;

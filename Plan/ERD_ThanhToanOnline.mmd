@@ -1,0 +1,424 @@
+erDiagram
+    %% ERD THANH TOÁN ONLINE + GIỮ GHẾ ĐỒNG BỘ (khách online <-> nội bộ quầy / đại lý / Rước liền)
+    %% Gắn vào ERD_DatVe (ticket, trip_seat, ticket_payment, seat_cancellation, ticket_history) và ERD_KhachHang (hồ sơ khách suy từ ticket.phone, không còn liên kết trực tiếp với đơn online, xem R20).
+    %% Đây là phần "ĐỂ SAU" của ERD_DatVe: quyết định 16, B25, C6, C12, F11. Bảng KHUNG ở cuối chỉ để vẽ quan hệ, cột đầy đủ nằm ở file gốc.
+    %% CHỐT BA 01/12/2026: website trả đủ qua VNPAY.
+    %% BA SỬA 02/12/2026: BỎ đăng nhập và OTP. Khách đặt vé không cần tài khoản, chỉ nhập tên + SĐT (không xác thực). Danh tính tạm = phiên khách
+    %% ẩn danh (guest_session, cookie do backend cấp). Chống lạm dụng thay cho xác thực: giới hạn ngầm theo phiên và theo IP, captcha ẩn chỉ bật khi nghi ngờ (R13); khách bình thường không phải làm thêm gì.
+    %% Hạn giữ chỗ cố định 15 phút (BA 02/12/2026: bỏ lựa chọn 1 giờ / 1 ngày, không còn cài đặt trên admin); bán theo chặng; doanh thu về trạm đi của vé.
+    %% Hết hạn thì thu hồi vé và nhả chặng; chỉ hoàn khoản thu muộn hoặc thu trùng do giao dịch.
+    %% CHỐT BA BỔ SUNG 01/12/2026 (lần 2): không đặt online trong 3 giờ trước giờ khởi hành; một đơn = một chuyến, nhiều vé, một lần thanh toán;
+    %% mỗi phiên khách một đơn đang chờ thanh toán (đổi từ "mỗi khách" ngày 02/12, xem R13); khách không tự hoàn vé đã trả, admin hủy vé bán và hoàn offline; khoản thu muộn hoàn qua API VNPAY về nguồn gốc.
+    %% Cập nhật sơ đồ và số ghế trống hai chiều trong 3 giây. Xem R1..R21, T1..T9 và nghiệm thu A1..A14.
+
+    %% ===================== QUAN HỆ =====================
+    %% Đơn thanh toán online
+    guest_session ||--o{ payment_order : "chủ đơn là phiên khách ẩn danh; mỗi phiên tối đa 1 đơn awaiting_payment (R13)"
+    trip ||--o{ payment_order : "đơn thuộc đúng một chuyến; mọi vé của đơn cùng chuyến (R3)"
+    payment_order |o--|{ ticket : "đơn gồm 1..n vé (ticket.payment_order_id); vé quầy / đại lý = NULL"
+
+    %% Thanh toán qua cổng
+    payment_provider ||--o{ payment_transaction : "cổng được chọn"
+    payment_order ||--o{ payment_transaction : "mỗi lần thử thanh toán 1 dòng, tối đa 1 lần đang mở (R8)"
+    payment_provider ||--o{ payment_webhook_event : "cổng gửi IPN"
+    payment_provider ||--o{ payment_api_log : "lần gọi API đi tới cổng (R18)"
+    payment_transaction |o--o{ payment_api_log : "lần gọi thuộc giao dịch (tạo, truy vấn)"
+    payment_refund |o--o{ payment_api_log : "lần gọi thuộc yêu cầu hoàn"
+    payment_transaction |o--o{ payment_webhook_event : "IPN khớp giao dịch (NULL nếu không khớp được)"
+    payment_transaction |o--o{ ticket_payment : "tiền về chia cho từng vé (ticket_payment.payment_txn_id)"
+    ticket ||--o{ ticket_payment : "sổ tiền của vé (đã có, B23)"
+
+    %% Hoàn tiền qua cổng
+    payment_transaction ||--o| payment_refund : "hoàn từ giao dịch gốc; tối đa 1 yêu cầu hoàn mỗi giao dịch thu muộn / thu trùng (R7)"
+    users ||--o{ payment_refund : "tài khoản hệ thống yêu cầu hoàn"
+
+    %% Giữ ghế đồng bộ
+    trip ||--o{ seat_hold : "ghế đang được chọn tạm (nhân viên hoặc khách)"
+    users |o--o{ seat_hold : "nhân viên đang chọn ghế"
+    guest_session |o--o{ seat_hold : "khách đang chọn ghế (phiên ẩn danh)"
+    trip ||--o{ trip_seat : "sơ đồ ghế (đã có)"
+    ticket |o--o{ trip_seat : "giữ chỗ cứng: trip_seat.ticket_id (đã có)"
+    ticket |o--o{ seat_cancellation : "ghế nhả do hết hạn giữ chỗ (đã có)"
+    trip ||--o{ seat_event : "dòng sự kiện ghế để đẩy realtime và đồng bộ lại"
+    ticket |o--o{ seat_event : "vé gây ra sự kiện"
+
+    %% Tài khoản và nhật ký
+    users |o--o{ ticket : "người đặt / bán; vé online dùng tài khoản hệ thống (R12)"
+    station ||--o{ ticket : "trạm bán; vé online ghi về trạm đi của vé (R12)"
+    station ||--o{ ticket_payment : "trạm ghi doanh thu của khoản thu; vé online = trạm đi của vé (R12)"
+    station ||--o{ seat_hold : "đầu chặng chọn tạm"
+    station ||--o{ seat_hold : "cuối chặng chọn tạm"
+
+    %% ===================== BẢNG MỚI =====================
+    payment_provider {
+        smallint provider_id PK
+        varchar code "NOT NULL; đợt đầu chỉ VNPAY; UNIQUE (code, environment)"
+        varchar name "NOT NULL; tên hiển thị cho khách"
+        varchar environment "NOT NULL; sandbox | production; UNIQUE (code, environment)"
+        boolean is_active "NOT NULL DEFAULT TRUE; tắt từng cổng khi lỗi"
+        boolean supports_refund "NOT NULL; VNPAY bật để hoàn giao dịch ngoại lệ (R7)"
+        varchar adapter_key "NOT NULL; tên lớp adapter trong backend, vd vnpay-v2 (R17); đổi phiên bản API = đổi giá trị, không đổi code gọi"
+        varchar api_base_url "NOT NULL; địa chỉ gốc API của cổng, sandbox và production khác nhau"
+        varchar merchant_code "mã merchant / terminal cổng cấp; KHÔNG bí mật"
+        varchar return_url "địa chỉ khách quay về sau khi trả; chỉ để hiện kết quả (R9)"
+        varchar ipn_url "địa chỉ cổng gọi báo kết quả; phải đăng ký phía cổng"
+        varchar signature_algorithm "NOT NULL; HMAC_SHA512 | HMAC_SHA256 | RSA_SHA256 ..."
+        int request_timeout_seconds "NOT NULL DEFAULT 15"
+        int min_amount_vnd "NULL được; cổng từ chối dưới mức này"
+        int max_amount_vnd "NULL được"
+        jsonb config "NOT NULL DEFAULT {}; tham số riêng từng cổng KHÔNG bí mật: version API, locale, order type, danh sách ngân hàng..."
+        varchar secret_ref "NOT NULL; tên NHÓM biến môi trường / kho bí mật chứa khóa, vd VNPAY_PROD; chỉ là tên, KHÔNG lưu khóa (R17)"
+        timestamptz updated_at "NOT NULL"
+        uuid updated_by FK "users.user_id; chỉ admin gốc sửa, ghi activity_logs"
+        int sort_order
+    }
+
+    payment_order {
+        bigint payment_order_id PK
+        varchar order_code UK "NOT NULL; mã đơn hiển thị cho khách, KHÓ ĐOÁN: sinh ngẫu nhiên bằng bộ sinh số an toàn mật mã, tối thiểu 10 ký tự chữ + số bỏ ký tự dễ nhầm (0/O, 1/I), không tuần tự, không chứa ngày hay số thứ tự (R20); mã gửi cổng theo từng lần thử là merchant_ref"
+        bigint guest_session_id FK "NOT NULL; phiên khách ẩn danh lúc tạo đơn, là chủ đơn; UNIQUE (guest_session_id) WHERE status = awaiting_payment (R13)"
+        bigint trip_id FK "NOT NULL; THÊM; chuyến của đơn; trigger kiểm mọi ticket của đơn cùng trip_id (R3)"
+        varchar contact_phone "NOT NULL; chuẩn hoá 0xxxxxxxxx, KHÔNG xác thực; chép vào ticket.phone; cùng order_code dùng để tra cứu đơn (R15)"
+        varchar contact_name "NOT NULL; khách tự nhập; chép vào ticket.passenger_name"
+        varchar contact_email "NULL được; gửi vé điện tử"
+        varchar status "NOT NULL; awaiting_payment | paid | expired | cancelled | needs_refund | refunded (R6); trang khách đọc trạng thái này qua phiên ẩn danh hoặc mã đơn + SĐT (R15)"
+        bigint total_amount_vnd "NOT NULL > 0; BẢN CHỤP tổng tiền vé lúc tạo đơn, không đổi sau đó (R5)"
+        varchar idempotency_key "NOT NULL; UNIQUE (guest_session_id, idempotency_key); bấm Thanh toán 2 lần không ra 2 đơn"
+        inet client_ip "NOT NULL; giới hạn số đơn awaiting_payment mỗi IP, chống giữ chỗ hàng loạt (R13)"
+        text cancel_reason "khi cancelled | expired"
+        timestamptz created_at "NOT NULL"
+        timestamptz paid_at "NULL cho đến khi paid"
+        timestamptz closed_at "NULL khi còn mở; lúc đơn sang trạng thái cuối"
+    }
+
+    payment_transaction {
+        bigint payment_txn_id PK
+        bigint payment_order_id FK "NOT NULL"
+        smallint provider_id FK "NOT NULL"
+        varchar merchant_ref "NOT NULL; UNIQUE (provider_id, merchant_ref); mã vnp_TxnRef riêng cho mỗi lần thử"
+        varchar provider_trans_no "NULL đến khi cổng báo; UNIQUE (provider_id, provider_trans_no) WHERE NOT NULL: một giao dịch cổng không cộng tiền hai lần"
+        bigint amount_vnd "NOT NULL > 0; = payment_order.total_amount_vnd (CHECK bằng trigger)"
+        varchar status "NOT NULL; created | pending | succeeded | failed | cancelled | expired (R8)"
+        varchar disposition "NULL trước xác nhận; applied_to_order | late_payment | duplicate_payment; tối đa một applied_to_order mỗi đơn"
+        varchar pay_channel "thẻ nội địa | QR | ví | thẻ quốc tế; cổng báo về"
+        text checkout_url "địa chỉ chuyển khách sang cổng; NULL sau khi giao dịch xong"
+        timestamptz expires_at "NOT NULL; hạn phiên phía cổng (R4)"
+        bigint provider_fee_vnd "NULL; phí cổng, điền khi đối soát"
+        varchar failure_code "mã lỗi cổng"
+        text failure_message
+        timestamptz return_seen_at "khách quay lại trang kết quả; CHỈ để UX, không phải bằng chứng đã thanh toán (R9)"
+        timestamptz last_polled_at "lần job đối soát hỏi cổng gần nhất (R10)"
+        timestamptz created_at "NOT NULL"
+        timestamptz confirmed_at "NULL; lúc xác nhận succeeded qua IPN hoặc truy vấn cổng"
+        varchar settlement_ref "mã đợt cổng chuyển tiền về, điền khi đối soát với kế toán"
+        timestamptz settled_at
+    }
+
+    payment_webhook_event {
+        bigint webhook_event_id PK
+        smallint provider_id FK "NOT NULL"
+        bigint payment_txn_id FK "NULL nếu không khớp được giao dịch nào"
+        varchar event_key "NOT NULL; khóa ID sự kiện hoặc hash payload chuẩn hóa; UNIQUE (provider_id, event_key) cho sự kiện đã xác thực (R9)"
+        varchar event_type "payment | refund | other"
+        boolean signature_valid "NOT NULL; kết quả kiểm chữ ký"
+        jsonb payload "NOT NULL; nguyên văn IPN, che số thẻ nếu cổng gửi"
+        varchar result "NOT NULL; received | processed | ignored | rejected | error"
+        text error_text
+        timestamptz received_at "NOT NULL"
+        timestamptz processed_at
+    }
+
+    payment_api_log {
+        bigint api_log_id PK
+        smallint provider_id FK "NOT NULL"
+        bigint payment_txn_id FK "NULL được"
+        bigint refund_id FK "NULL được"
+        varchar operation "NOT NULL; build_checkout | query_payment | refund"
+        varchar http_method "GET | POST"
+        int http_status "NULL khi hết thời gian chờ hoặc lỗi mạng"
+        jsonb request_body "đã che dữ liệu nhạy cảm; KHÔNG chứa khóa bí mật và chữ ký đầy đủ (R18)"
+        jsonb response_body "đã che số thẻ / tài khoản"
+        int duration_ms
+        varchar result "NOT NULL; ok | provider_error | timeout | network_error | bad_signature"
+        text error_text
+        timestamptz created_at "NOT NULL; dọn sau online_api_log_retention_days (T5)"
+    }
+
+    payment_refund {
+        bigint refund_id PK
+        bigint payment_txn_id FK, UK "NOT NULL; một yêu cầu hoàn toàn phần cho mỗi giao dịch gốc bị thu muộn hoặc thu trùng"
+        bigint amount_vnd "NOT NULL; bằng số tiền đã thu của giao dịch gốc"
+        varchar status "NOT NULL; requested | submitted | succeeded | failed | needs_reconciliation"
+        varchar origin "NOT NULL; late_payment | duplicate_payment"
+        text reason "NOT NULL"
+        varchar merchant_refund_ref UK "NOT NULL; mã nội bộ duy nhất của yêu cầu hoàn"
+        varchar provider_refund_ref "mã phản hồi hoàn phía VNPAY, nếu có"
+        uuid requested_by FK "NOT NULL; tài khoản hệ thống"
+        text failure_message
+        timestamptz requested_at "NOT NULL"
+        timestamptz completed_at
+    }
+
+    seat_event {
+        bigint seat_event_id PK "mã sự kiện nội bộ; client kết nối lại thì tải trạng thái hiện hành (R15)"
+        bigint trip_id FK "NOT NULL"
+        varchar seat_code "NOT NULL"
+        int from_seq "đầu chặng ảnh hưởng; NULL cùng to_seq nếu cả tuyến"
+        int to_seq "cuối chặng ảnh hưởng"
+        varchar event_type "NOT NULL; pick | unpick | hold | release | sold | expire | cancel | transfer"
+        varchar actor_type "NOT NULL; staff | customer | system"
+        bigint ticket_id FK "NULL với pick / unpick"
+        varchar channel "counter | pickup | online"
+        timestamptz created_at "NOT NULL; dọn sau online_seat_event_retention_days (T5)"
+    }
+
+    %% ===================== BẢNG CÓ SẴN, MỞ RỘNG =====================
+    seat_hold {
+        bigint seat_hold_id PK "THÊM; thay khóa cũ (trip_id, seat_code)"
+        bigint trip_id FK "NOT NULL; bảng seat_holds đã có"
+        varchar seat_code "NOT NULL; khóa dòng ghế gốc khi kiểm tra lượt chọn"
+        bigint from_station_id FK "đầu chặng; NULL cùng điểm cuối nghĩa là giữ cả tuyến"
+        bigint to_station_id FK "cuối chặng; hai điểm phải thuộc chuyến và đúng thứ tự"
+        varchar holder_type "THÊM; NOT NULL; staff | guest"
+        uuid user_id FK "SỬA: NULL được; có khi holder_type = staff"
+        bigint guest_session_id FK "THÊM; có khi holder_type = guest; CHECK đúng một trong user_id / guest_session_id"
+        varchar holder_name "NOT NULL; tên hiện cho người kia xem: tên nhân viên hoặc Khách online (không lộ tên khách)"
+        timestamptz expires_at "NOT NULL; online_seat_pick_seconds (R2)"
+        timestamptz created_at "THÊM; NOT NULL"
+    }
+
+    ticket {
+        bigint ticket_id PK "KHUNG; cột đầy đủ ở ERD_DatVe"
+        bigint payment_order_id FK "THÊM (T1); NULL với vé quầy / đại lý; bắt buộc cho vé checkout VNPAY; vé online cũ xem T1"
+        varchar channel "đã có giá trị online (T1)"
+        bigint from_station_id FK "đã có; trạm đi của vé và đầu chặng"
+        bigint to_station_id FK "đã có; cuối chặng"
+        bigint selling_station_id FK "đã có; vé online dùng from_station_id"
+        bigint booked_station_id FK "đã có; vé online cũng dùng from_station_id (R12)"
+        varchar status "đã có: hold | sold | cancelled | transferred; phòng vé phân biệt: hold + channel online = đang giữ online chưa trả, sold = đã bán (R14, R15)"
+        timestamptz hold_expires_at "đã có (B25); DÙNG cho channel = online chưa thanh toán đủ; NGUỒN DUY NHẤT của hạn giữ chỗ (R3)"
+    }
+
+    ticket_payment {
+        bigint payment_id PK "KHUNG; cột đầy đủ ở ERD_DatVe B23"
+        bigint payment_txn_id FK "THÊM (T2); NULL = thu tại quầy hoặc hoàn offline do admin (R16); có giá trị = tiền đi qua cổng"
+        varchar method "KHÔNG đổi: Tiền mặt | Chuyển khoản; tiền cổng ghi Chuyển khoản (R11)"
+        varchar reference "= provider_trans_no, mỗi vé một dòng cùng reference (B23)"
+        bigint station_id FK "đã có; vé online = ticket.from_station_id, KHÔNG phải trạm của tài khoản system_online (R12); tiền cổng không vào tiền mặt trong ca"
+    }
+
+    %% ===================== BẢNG KHUNG (chỉ để vẽ quan hệ) =====================
+    trip {
+        bigint trip_id PK "KHUNG; phơi thật, chưa khởi hành, chưa khóa (R1)"
+    }
+    trip_seat {
+        bigint trip_seat_id PK "KHUNG; dòng gốc dùng để khóa theo mã ghế"
+        bigint ticket_id FK "vé giữ hoặc bán một chặng; kiểm tra cả dòng gốc lẫn dòng phụ"
+        boolean is_extra "dòng phụ cho vé nối tuyến cùng mã ghế"
+    }
+    seat_cancellation {
+        bigint cancellation_id PK "KHUNG; reason = Hết hạn giữ chỗ, cancelled_by = tài khoản hệ thống"
+    }
+    %% BẢNG MỚI (đặt ở đây cho gọn): thay customer_account + customer_session khi bỏ xác thực
+    guest_session {
+        bigint guest_session_id PK
+        varchar token_hash UK "NOT NULL; băm của mã phiên trong cookie HttpOnly; KHÔNG lưu mã gốc"
+        inet client_ip "NOT NULL; IP lúc cấp phiên"
+        varchar user_agent_hash "băm trình duyệt, chỉ để phát hiện lạm dụng"
+        boolean captcha_required "NOT NULL DEFAULT FALSE; TRUE khi phiên / IP bị nghi ngờ (R13 f): bắt buộc qua captcha ẩn mới tạo đơn; khách bình thường luôn FALSE"
+        timestamptz captcha_passed_at "NULL; lúc qua captcha gần nhất; chỉ có giá trị khi từng bị yêu cầu captcha"
+        timestamptz created_at "NOT NULL"
+        timestamptz last_seen_at "NOT NULL"
+        timestamptz expires_at "NOT NULL; online_guest_session_hours (T5); dọn sau online_guest_session_retention_days"
+    }
+    users {
+        uuid user_id PK "KHUNG; THÊM tài khoản hệ thống system_online, system_scheduler (T4)"
+    }
+    station {
+        bigint station_id PK "KHUNG; dùng trạm đi của vé trong danh mục hiện có"
+    }
+    activity_logs {
+        bigint id PK "KHUNG; entity_type = payment_order | payment_transaction | payment_refund"
+    }
+    app_settings {
+        text key PK "KHUNG; THÊM các khóa online_* (T5)"
+        text value "online_hold_minutes cố định 15, admin không sửa (T5); online_booking_cutoff_minutes mặc định 60 (T5, C33)"
+    }
+
+    %% ===================================================================
+    %% QUY TẮC
+    %% ===================================================================
+    %% Nguồn dữ liệu chung cho website, quầy, đại lý và Rước liền: ticket, trip_seat và seat_holds.
+    %% Trạng thái bán và giữ ghế được tính theo chặng [from_seq, to_seq) trên route_stops của phơi.
+    %% Vé thiếu đầu/cuối chặng chiếm cả tuyến, theo ERD_DatVe mục nối tuyến.
+
+    %% (R1) BÁN ONLINE. Chỉ bán phơi thật đang mở, chưa khóa, khi online_payment_enabled bật và còn trước giờ khởi hành ít nhất
+    %%      online_booking_cutoff_minutes (mặc định 60 phút = 1 giờ, C33); từ mốc này trở đi website không chọn, giữ hay tạo đơn mới.
+    %%      Website KHÔNG yêu cầu đăng nhập hay OTP: khách nhập tên + SĐT và thanh toán đủ qua VNPAY để xác nhận vé.
+    %%      IPN, đối soát và hoàn ngoại lệ vẫn chạy sau giờ khởi hành. Giữ ghế kết thúc chậm nhất lúc đóng bán online (giờ khởi hành trừ online_booking_cutoff_minutes) hoặc khi phơi đóng bán.
+
+    %% (R2) CHỌN GHẾ THEO CHẶNG. Cùng mã ghế, cho phép A→B và B→C; A→C chồng B→D thì từ chối.
+    %%      Cả online lẫn nội bộ khóa dòng trip_seat gốc theo ID tăng dần trước khi kiểm lượt chọn còn hạn và mọi vé đang giữ / đã bán.
+    %%      Lượt chọn tạm phân biệt theo chặng và chủ giữ; luồng nội bộ chỉ giữ cả tuyến khi thiếu chặng.
+    %%      Chủ giữ được gia hạn lượt chọn tạm trùng chặng của mình; lượt chọn hết hạn không tính vào xung đột. Xung đột trả 409.
+    %%      Đọc sơ đồ và số ghế trống theo chặng đang xem; mỗi mã ghế vật lý chỉ đếm một lần.
+
+    %% (R3) TẠO ĐƠN. Một giao dịch khóa phơi và các ghế, kiểm phiên ẩn danh còn hạn (và captcha nếu captcha_required = TRUE, R13 f), chặng, lượt chọn và giá hợp lệ;
+    %%      tạo payment_order awaiting_payment và các ticket hold, gắn vào dòng ghế gốc hoặc dòng phụ theo ERD_DatVe.
+    %%      Một đơn gồm một hoặc nhiều vé của CÙNG MỘT chuyến và thanh toán một lần; không có đơn nhiều chuyến. Mọi vé trong đơn cùng hạn tính lúc tạo:
+    %%      hold_expires_at = min(thời điểm tạo + online_hold_minutes, giờ khởi hành − online_booking_cutoff_minutes);
+    %%      quá mốc đóng bán online thì từ chối tạo đơn; hạn tính ra DƯỚI online_min_hold_minutes (mặc định 5 phút) cũng từ chối, báo "chuyến đã đóng bán online"
+    %%      (tức khách chỉ đặt được khi chuyến còn ít nhất cutoff + 5 phút). Phiên khách đang có đơn awaiting_payment thì không tạo đơn mới (R13).
+    %%      THỜI ĐIỂM TẠO ĐƠN: khách chọn ghế và điền thông tin chỉ là chọn tạm (seat_hold, R2), CHƯA tạo đơn, CHƯA giữ chỗ cứng. Đơn và hạn 15 phút chỉ bắt đầu
+    %%      khi khách vào bước thanh toán và bấm Thanh toán.
+    %%      ticket.hold_expires_at là nguồn hạn giữ; bỏ lượt chọn đã chuyển thành giữ chỗ và ghi lịch sử, seat_event cùng giao dịch.
+    %%      Hạn giữ cố định 15 phút (online_hold_minutes = 15), không có cấu hình. Khóa cùng thứ tự ở luồng tạo, xác nhận, thu hồi và thao tác nội bộ.
+
+    %% (R4) BẮT ĐẦU THANH TOÁN. Dùng hoặc tạo một payment_transaction đang mở, tạo URL thanh toán VNPAY và trả về cho khách.
+    %%      Hạn checkout không vượt quá hạn giữ của vé và giới hạn thực tế của cấu hình VNPAY. Nếu URL hết hạn sớm hơn hạn giữ,
+    %%      khách có thể thử lại trong phần thời gian còn lại sau khi xử lý lần cũ (R8); thử lại không kéo dài hạn giữ.
+    %%      Hết hạn hoặc phơi đóng bán khi chưa xác nhận thì R6 xử lý.
+
+    %% (R5) SỐ TIỀN. Chụp giá từng vé và tổng đơn lúc tạo; đổi bảng giá sau đó không đổi số tiền đơn.
+    %%      Khi xác nhận, kiểm tra mã tham chiếu, merchant, số tiền sau quy đổi về VND, trạng thái và mã giao dịch cổng.
+    %%      Lệch dữ liệu thì ghi lỗi đối soát; chưa phát hành vé hoặc ghi doanh thu.
+
+    %% (R6) ĐƠN VÀ THU HỒI GIỮ CHỖ. awaiting_payment → paid khi xác nhận đủ tiền trong hạn, phơi còn mở và giữ chỗ còn nguyên.
+    %%      Hết hạn: awaiting_payment → expired. Khách tự bỏ đơn hoặc phơi đóng bán: awaiting_payment → cancelled.
+    %%      Khóa đơn, vé và ghế liên quan, thu hồi toàn bộ vé hold của đơn thành cancelled, nhả đúng chặng và lưu lịch sử.
+    %%      Lúc đọc hoặc ghi, lượt giữ hết hạn không còn hiệu lực; xử lý thu hồi đúng hạn và có job quét bù. Không xóa lịch sử vé.
+    %%      Nếu chưa thu, đóng đơn và không tạo hoàn tiền. Nếu sau đó xác nhận đã thu, expired/cancelled → needs_refund; chuyển refunded khi đã hoàn hết các khoản đã xác nhận (R7).
+
+    %% (R7) TIỀN VỀ MUỘN HOẶC THU TRÙNG. Nếu xác nhận sau hạn, đơn đã thu hồi hoặc phơi không còn mở bán tại thời điểm xác nhận,
+    %%      hệ thống giữ nguyên việc thu hồi, ghi giao dịch succeeded với disposition late_payment và gọi API hoàn tiền VNPAY hoàn toàn bộ về đúng nguồn thanh toán gốc của khách.
+    %%      Nếu đơn đã có giao dịch applied_to_order mà một giao dịch khác cũng thu thành công, ghi duplicate_payment và hoàn khoản dư.
+    %%      Đơn đã paid vẫn paid khi hoàn khoản dư. Nếu phát hiện thêm khoản thu muộn sau refunded, đơn lại needs_refund.
+    %%      Một yêu cầu hoàn/giao dịch thu; hoàn lỗi hoặc kết quả chưa rõ thì theo dõi đối soát.
+    %%      Hoàn ngoại lệ ghi vào payment_refund; vé đã thu hồi giữ nguyên, không cấp lại vé hoặc giành lại ghế đã nhả.
+
+    %% (R8) LẦN THỬ. UNIQUE (payment_order_id) WHERE status IN (created, pending). Thử lại dùng merchant_ref mới,
+    %%      khi lần cũ đã hết hạn hoặc có kết quả thất bại. Nếu chưa rõ đã thu, truy vấn cổng trước khi mở lần thử mới.
+    %%      cancelled/expired là trạng thái cục bộ, vẫn tiếp nhận xác nhận thu thật từ VNPAY theo R7.
+    %%      UNIQUE (payment_order_id) WHERE disposition = applied_to_order; khóa đơn trước khi phân loại kết quả để tránh phát vé hai lần.
+
+    %% (R9) IPN. Xác minh chữ ký và dữ liệu theo R5, ghi payment_webhook_event và áp dụng cùng quy trình với QueryDr.
+    %%      IPN hợp lệ đã xử lý xong thì phản hồi đã xử lý; lỗi xử lý có thể thử lại. Cùng một cam kết cho trạng thái giao dịch,
+    %%      ghi sổ vé, cập nhật đơn/vé, tạo yêu cầu hoàn nếu có, ghi seat_event và đánh dấu IPN processed.
+    %%      IPN không hợp lệ ghi rejected và không giữ khóa trùng của IPN hợp lệ. Return URL chỉ đọc/trình bày trạng thái từ backend.
+
+    %% (R10) ĐỐI SOÁT. Chủ động QueryDr các giao dịch pending quá ngưỡng, giao dịch vừa hết hạn hoặc đã hủy còn chưa xác định
+    %%       kết quả bên cổng. Giữ chúng trong phạm vi đối soát đến khi kết quả rõ ràng. Đối chiếu định kỳ giao dịch thu/hoàn,
+    %%       phí và tiền thực về. Nếu yêu cầu hoàn hết thời gian chờ, kiểm tra kết quả qua đối soát trước khi gửi lại.
+
+    %% (R11) SỔ TIỀN VÉ. Giao dịch applied_to_order ghi một ticket_payment kind = payment cho mỗi vé,
+    %%       method = Chuyển khoản, reference = mã giao dịch VNPAY, payment_txn_id trỏ về lần thu; tổng bằng số tiền đơn.
+    %%       Cập nhật vé sold và đơn paid trong cùng giao dịch DB. Khoản thu muộn hoặc thu trùng và khoản hoàn tương ứng
+    %%       đối soát qua payment_transaction/payment_refund, không ghi doanh thu vé hay tiền mặt trong ca.
+    %%       Khoản thu đã vào sổ vé ghi nhận theo trạm đi của từng vé (R12).
+
+    %% (R12) TRẠM DOANH THU. Với vé online, selling_station_id, booked_station_id và station_id của ticket_payment
+    %%       bằng trạm đi thực tế của vé (ticket.from_station_id). booked_by/sold_by/created_by dùng tài khoản system_online.
+    %%       Hết hạn dùng system_scheduler. Báo cáo trạm nhận doanh thu, lịch sử vẫn phân biệt giao dịch online và thao tác nhân viên.
+    %%       TRANG LỊCH SỬ (ERD_DatVe B33, B34): cột "Người đặt" và cột "Người bán" (khi đã bán) của vé channel = online hiện TAG "Online" thay cho mã / tên nhân viên (booked_by, sold_by = system_online).
+
+    %% (R13) GIỚI HẠN (thay cho xác thực). Không đăng nhập, không OTP: SĐT và tên khách tự nhập, KHÔNG được tin để giới hạn hay phân quyền.
+    %%       Chống giữ ghế ảo bằng: (a) phiên ẩn danh guest_session do backend cấp qua cookie HttpOnly; KHÔNG có captcha ở bước chọn ghế và điền thông tin;
+    %%       (b) mỗi phiên chỉ có một đơn awaiting_payment (UNIQUE (guest_session_id) WHERE status = awaiting_payment): muốn đặt chuyến khác
+    %%       thì thanh toán hoặc tự hủy đơn cũ trước; (c) mỗi IP tối đa online_max_open_orders_per_ip đơn awaiting_payment cùng lúc;
+    %%       (d) giới hạn số ghế mỗi đơn, số lượt chọn mỗi phiên và số đơn tạo mỗi IP theo giờ. Mọi vé của đơn cùng một trip_id.
+    %%       Phiên phải đúng phiên của payment_order. Mở sơ đồ ghế xem không cần phiên; chọn tạm ghế và tạo đơn mới cần phiên.
+    %%       Khách đổi trình duyệt hoặc xóa cookie mất quyền hủy đơn đang chờ, nhưng đơn vẫn tự hết hạn (R6) và tra cứu được bằng mã đơn + SĐT (R15).
+    %%       (e) IP DÙNG CHUNG. Nhiều khách thật có thể cùng một IP (4G, văn phòng, nhà ga), nên giới hạn theo IP chỉ chặn TẠO ĐƠN MỚI; xem sơ đồ ghế,
+    %%       thanh toán và hủy đơn đang có không bị chặn. Khi vượt giới hạn, trả lỗi 429 kèm thông báo rõ (thử lại sau hoặc hủy đơn đang chờ) và ghi
+    %%       activity_logs entity_type = online_rate_limit. Admin chỉnh được online_max_open_orders_per_ip và online_max_orders_per_ip_per_hour (T5);
+    %%       nếu ghi nhận nhiều khách thật bị chặn thì nâng ngưỡng (BA 02/12/2026: giữ mặc định 3 và 10, không có quy tắc nới theo đơn đã trả).
+    %%       (f) CAPTCHA ẨN. Dùng Cloudflare Turnstile (chế độ không tương tác). Khách bình thường không thấy; guest_session.captcha_required chuyển TRUE khi
+    %%       IP hoặc phiên bất thường (nhiều đơn liên tiếp, nhiều đơn bỏ không trả, vượt gần ngưỡng IP). Khi TRUE, tạo đơn phải kèm mã captcha hợp lệ, backend kiểm;
+    %%       chưa có mã thì trả lỗi yêu cầu captcha và giao diện hiện captcha tại bước thanh toán. online_captcha_enabled = FALSE thì tắt hẳn (chỉ còn (a)-(e)).
+
+    %% (R14) QUYỀN TẠI QUẦY. Khi vé online còn hạn giữ và chưa thanh toán, mọi nhân viên chỉ xem; không ghi đè, bán,
+    %%       chuyển hoặc nhả chặng chồng lên ghế đang giữ. Chặng không chồng vẫn được bán. Ghế nhả khi khách tự hủy,
+    %%       giữ chỗ hết hạn hoặc phơi đóng/hủy theo nghiệp vụ chung. Sau khi bán, hủy vé giữ lịch sử thu tiền theo R16.
+
+    %% (R15) ĐỒNG BỘ HAI CHIỀU. Đổi ghế, xác nhận thanh toán hoặc thu hồi vé ghi seat_event trong cùng giao dịch.
+    %%       Sau commit, tận dụng PostgreSQL LISTEN/NOTIFY và SSE nội bộ; thêm SSE công khai theo phơi đang xem, chỉ báo thay đổi.
+    %%       Trang khách và phòng vé tải lại sơ đồ ghế và số ghế trống theo chặng; trong 3 giây từ commit khi kết nối bình thường.
+    %%       Màn phòng vé phân biệt giữ online chưa trả và đã bán; trang khách chỉ xem trạng thái công khai và thanh toán của đơn mình.
+    %%       Khi SSE kết nối lại, tự tải snapshot hiện hành. Màn kết quả của khách tải trạng thái đơn qua API riêng: cho đọc khi có đúng phiên ẩn danh
+    %%       tạo đơn, hoặc khi gửi đúng cặp order_code + contact_phone (giới hạn số lần thử theo IP; sai không phân biệt "sai mã" với "sai SĐT").
+    %%       Không có xác thực nên API chỉ trả thông tin cần thiết của đơn (chuyến, ghế, trạng thái, tổng tiền, hạn giữ); không trả dữ liệu khách khác.
+    %%       API ghi luôn kiểm xung đột tại DB kể cả khi giao diện bị trễ.
+
+    %% (R16) VÉ ONLINE ĐÃ XÁC NHẬN. Khách không tự hủy hoặc đòi hoàn qua website; hệ thống không gọi API hoàn VNPAY cho vé đã thanh toán đủ,
+    %%      kể cả khi phơi bị hủy. Chỉ admin được bán lại vé đó và hủy vé đã bán theo luồng nội bộ hiện có (cancel_sold); số hoàn do admin nhập,
+    %%      ghi ticket_payment kind = refund, method Tiền mặt | Chuyển khoản, payment_txn_id = NULL, bắt buộc lý do, ghi ticket_history và activity_logs;
+    %%      ghế nhả theo chặng và bán lại được. Doanh thu và hoàn ghi về trạm đi của vé (R12). Không tạo payment_refund cho trường hợp này.
+    %%      Giữ dòng thu VNPAY và lịch sử vé; chỉ khoản thu ngoại lệ tại R7 đi qua payment_refund và API VNPAY.
+
+    %% (R17) VNPAY. Đợt đầu dùng VNPAY, xác nhận sandbox rồi cấu hình production bằng merchant và bí mật riêng.
+    %%       Backend tạo URL thanh toán, xác thực IPN, gọi QueryDr và Refund theo tài liệu cổng.
+    %%       secret_ref trỏ tới kho bí mật hoặc biến môi trường; frontend và bảng cấu hình không chứa giá trị bí mật.
+    %%       Tài liệu: https://sandbox.vnpayment.vn/apis/ và https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html
+
+    %% (R18) NHẬT KÝ API. Ghi tạo URL, truy vấn kết quả và yêu cầu hoàn. Tạo URL là thao tác ký tại backend, không có HTTP status.
+    %%       Che chữ ký và dữ liệu nhạy cảm trong log; ghi HTTP status, phản hồi đã lược dữ liệu và thời gian khi có lệnh gọi ra ngoài.
+    %% (R19) API HUỆ NGHĨA. Cần thao tác cấp phiên khách (kiểm captcha ẩn khi bị yêu cầu), tạo đơn có khóa idempotency, bắt đầu thanh toán, đọc trạng thái và hủy đơn chưa thanh toán.
+    %%       Đăng ký IPN phía VNPAY. Client chỉ đọc / hủy đơn thuộc phiên của mình hoặc tra bằng mã đơn + SĐT (hủy chỉ dành cho đúng phiên tạo đơn). Màn quản trị chỉ có thiết lập cutoff, bật/tắt online và giới hạn chống lạm dụng (hạn giữ cố định 15 phút, không chỉnh), cùng xem thu/hoàn/đối soát.
+
+    %% (R20) TRA CỨU VÀ SĐT CHƯA XÁC THỰC. (a) Tra đơn / vé cần ĐÚNG CẢ HAI: order_code và contact_phone; sai một trong hai trả cùng một lỗi 404 chung,
+    %%       thời gian trả lời như nhau. Mỗi IP và mỗi mã đơn có giới hạn số lần thử (ví dụ 10 lần / 15 phút, vượt thì 429 tạm khóa); ghi nhật ký lần sai.
+    %%       order_code khó đoán (xem cột payment_order.order_code); kết quả tra cứu không trả SĐT đầy đủ (che 4 số giữa) và không trả email.
+    %%       (b) SĐT khách tự nhập KHÔNG được tin: không dùng để giới hạn, phân quyền, giảm giá hay xác minh danh tính.
+    %%       payment_order không có customer_id; vé online vẫn VÀO danh sách khách như vé quầy: ticket.customer_id được tìm / tạo theo ticket.phone chuẩn hoá
+    %%       (ERD_DatVe B14, ERD_KhachHang), nhưng CHỈ khi đơn chuyển paid (vé sold, cùng giao dịch DB với R11). Vé còn hold, hết hạn hoặc bị hủy
+    %%       thì customer_id = NULL, để SĐT nhập bừa không tạo hồ sơ khách. Admin › Khách hàng và Danh sách vé hiện vé online kèm kênh "Online"
+    %%       (không có nhãn xác thực); khách trùng người chỉ khi trùng SĐT chính (B14, C4).
+    %%       (c) Gửi vé điện tử và thông báo đổi giờ / hủy phơi dùng SĐT + email tự nhập nên chỉ là cố gắng tối đa, không đảm bảo tới đúng người.
+
+    %% (R21) VÉ ONLINE KHÔNG CỌC. Vé online chỉ có hai kết quả: BÁN (trả đủ qua VNPAY trong hạn, vé sold) hoặc KHÔNG BÁN (hết hạn / hủy / phơi đóng bán, vé cancelled,
+    %%       ghế nhả). Không cọc, không trả một phần, không ghi nợ, không có dòng ticket_payment kind = deposit cho vé online. ticket.status = hold của vé online chỉ là
+    %%       15 phút chờ thanh toán (R3), KHÔNG phải vé đặt giữ như vé quầy / đại lý. Mọi vé trong một đơn trả đủ cùng lúc (R11); đủ tiền mới sold, thiếu hoặc lệch số
+    %%       tiền thì xử lý theo R5, không phát vé. Vì vậy quy tắc xử lý cọc dở khi hết hạn của ERD_DatVe B25 không áp dụng cho vé online.
+
+    %% ===================== THAY ĐỔI BẢNG CÓ SẴN =====================
+    %% (T1) ticket: thêm payment_order_id và index; mọi vé từ checkout VNPAY phải có đơn tương ứng.
+    %%      Vé online cũ có thể chưa có payment_order_id; giữ dữ liệu cũ và xử lý giữ chỗ cũ theo luồng hiện hành khi chuyển đổi.
+    %% (T2) ticket_payment: thêm payment_txn_id và index; mỗi vé chỉ ghi một khoản thu từ giao dịch đã áp vào đơn.
+    %% (T3) seat_holds: thay khóa cả ghế bằng seat_hold_id, thêm đầu/cuối chặng và index (trip_id, seat_code).
+    %%      Dữ liệu giữ tạm cũ thiếu chặng được hiểu là giữ cả tuyến; kiểm đúng một chủ giữ là user hoặc guest_session.
+    %% (T4) Seed tài khoản system_online, system_scheduler không đăng nhập được. Dùng danh mục trạm hiện có để ghi doanh thu.
+    %% (T5) Hạn giữ chỗ thanh toán online CỐ ĐỊNH 15 phút: app_settings.online_hold_minutes = 15, seed sẵn, KHÔNG có ô cài đặt trên Quản trị
+    %%      và backend từ chối ghi giá trị khác. Bỏ lựa chọn 15 phút / 1 giờ / 1 ngày. Không dùng online_hold_hours cho đơn VNPAY.
+    %%      Thêm online_booking_cutoff_minutes (mặc định 60, C33): không cho đặt online trong khoảng này trước giờ khởi hành; backend kiểm khi ghi cài đặt.
+    %%      Giữ các cấu hình phụ online_payment_enabled, online_seat_pick_seconds, giới hạn đặt, đối soát và thời hạn lưu log/sự kiện.
+    %%      Thêm khóa chống lạm dụng khi không xác thực (R13): online_captcha_enabled (mặc định TRUE: captcha ẩn bật khi nghi ngờ, R13 f), online_min_hold_minutes (mặc định 5, R3), online_max_open_orders_per_ip (mặc định 3),
+    %%      online_max_orders_per_ip_per_hour (mặc định 10), online_guest_session_hours (mặc định 24), online_guest_session_retention_days;
+    %%      backend kiểm khi ghi cài đặt, thay đổi có nhật ký.
+    %% (T6) permissions: view_online_orders (xem đơn/giao dịch). Nhân viên không ghi đè chỗ online còn hạn; hủy vé online đã bán và hoàn offline (R16) chỉ admin.
+    %% (T7) Ghi đơn, giao dịch, hoàn và ghế qua backend có kiểm quyền (nhân viên) hoặc phiên ẩn danh (khách; kèm captcha ẩn khi bị yêu cầu); chỉ dịch vụ xử lý VNPAY được xác nhận tiền.
+    %% (T8) Seed cấu hình VNPAY riêng cho sandbox và production; chỉ kích hoạt môi trường tương ứng. Ghi nhật ký thay đổi cấu hình.
+    %% (T9) guest_session: bảng mới theo mẫu trên; payment_order.guest_session_id NOT NULL, payment_order không có customer_id, customer_id nằm ở ticket và gắn khi đơn paid (R20); seat_hold.guest_session_id thay customer_session_id.
+    %%      Bỏ hẳn customer_account và customer_session khỏi luồng online; không còn phone_verified_at.
+
+    %% ===================== TIÊU CHÍ NGHIỆM THU =====================
+    %% (A1) Khách không cần đăng nhập, OTP hay captcha ở bước chọn ghế và điền thông tin: chọn ghế, nhập tên + SĐT, thanh toán là đặt được. Chỉ khi phiên / IP bị
+    %%      nghi ngờ mới phải qua captcha ẩn ở bước thanh toán. Trả đủ qua VNPAY thì vé mới chuyển sold.
+    %% (A2) Mọi đơn online giữ chỗ đúng 15 phút, Quản trị không có ô đổi hạn giữ; thử thanh toán lại không kéo dài đơn đang mở.
+    %% (A3) Quầy bán A→B và khách mua B→C trên cùng ghế thành công; gửi đồng thời hai lượt mua chồng chặng thì chỉ một lượt giữ được.
+    %% (A4) Hết hạn chưa thu: thu hồi vé, nhả chặng, không sinh hoàn; tiền về sau hoặc thu trùng: đúng một yêu cầu hoàn cho khoản đó.
+    %%      IPN gửi lặp không phát vé/ghi tiền lần hai; IPN lỗi xử lý vẫn có thể chạy lại. Hủy vé đã trả không phát sinh hoàn.
+    %% (A5) Nhân viên không ghi đè chỗ online còn hạn. Doanh thu ghi theo trạm đi của vé và không tính vào tiền mặt trong ca.
+    %% (A6) Hai màn hình đang mở: giữ, bán, hủy, nhả ghế đều cập nhật sơ đồ và số ghế trống trong 3 giây từ commit.
+    %%      Mất kết nối rồi kết nối lại thì tự tải trạng thái mới nhất. Khách đọc được trạng thái thanh toán của đơn mình (qua phiên hoặc mã đơn + SĐT).
+    %% (A7) Đặt online trước giờ khởi hành ít hơn 3 giờ bị từ chối; hạn giữ không vượt mốc đóng bán online (chuyến còn 3 giờ 10 phút thì hạn giữ chỉ còn 10 phút).
+    %%      Chuyến còn 3 giờ 4 phút (hạn tính ra 4 phút, dưới mức tối thiểu 5 phút) thì từ chối tạo đơn và báo chuyến đã đóng bán online.
+    %% (A8) Một đơn nhiều vé cùng chuyến thanh toán một lần; đơn nhiều chuyến bị từ chối. Phiên khách đang có đơn chờ thanh toán không tạo được đơn mới
+    %%      cho đến khi đơn cũ paid, cancelled hoặc expired; một IP vượt số đơn chờ tối đa cũng bị từ chối.
+    %% (A9) Vé online đã thanh toán: khách không hủy được và không có lệnh hoàn VNPAY; admin hủy vé bán thì có dòng hoàn offline, ghế được nhả, doanh thu về trạm đi.
+    %% (A10) Một người dùng nhiều tab hoặc đổi SĐT vẫn không giữ quá số đơn chờ cho phép của phiên và của IP; tra đơn bằng mã đơn + SĐT sai nhiều lần thì bị chặn tạm.
+    %% (A11) Tra cứu: sai mã đơn hoặc sai SĐT trả cùng một lỗi; mã đơn không đoán được từ mã đơn khác; kết quả che SĐT; vượt số lần thử thì bị chặn tạm.
+    %% (A12) Nhiều khách thật cùng IP vẫn xem ghế, thanh toán và hủy đơn đang có được; chỉ tạo đơn mới bị chặn khi vượt ngưỡng, có thông báo rõ và có nhật ký.
+    %% (A13) Chọn ghế + điền thông tin không tạo đơn và không khóa cứng ghế; chỉ khi bấm Thanh toán mới tạo đơn và bắt đầu đếm 15 phút. Vé online chỉ sold hoặc cancelled,
+    %%       không có cọc hay trả thiếu. Trang Lịch sử hiện tag "Online" ở cột Người bán.
+    %% (A14) Phiên / IP bình thường không thấy captcha; phiên bị nghi ngờ (captcha_required = TRUE) không tạo được đơn nếu thiếu mã captcha hợp lệ.
+    %%       Đơn paid thì vé online vào Admin › Khách hàng theo SĐT chính; đơn hold, hết hạn hoặc hủy thì không tạo / ghép hồ sơ khách.

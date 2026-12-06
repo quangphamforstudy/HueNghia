@@ -123,7 +123,7 @@ import type {
  *                                                from_station_id, to_station_id (MỚI — để Đặt lại vé lọc phơi theo trạm khách),
  *                                                pickup_address, dropoff_address, note, zero_price_reason, seat_codes, seat_count,
  *                                                sub_seat_count, total_amount, acted_at) + booked_by_name, booked_by_code, booked_station_name,
- *                                                sold_by_name, sold_by_code (null khi hold; *_code = employees.employee_code qua users) + phơi HIỆN TẠI: trip_id, trip_name, route_label, depart_date, depart_time,
+ *                                                sold_by_name, sold_by_code (null khi hold; *_code = employees.employee_code qua users), channel (counter | pickup | online; vé online hiện tag "Online" ở cột Người bán, ERD_ThanhToanOnline R12) + phơi HIỆN TẠI: trip_id, trip_name, route_label, depart_date, depart_time,
  *                                                plate, vehicle_type_name, driver_name, helper_name.
  *   GET  /booking/history/cancellations?…      → { items[], total } — seat_cancellation của MỌI phơi (cùng giới hạn trạm, qua vé gốc),
  *                                                sắp cancelled_at giảm dần; item = cancellation_id, seat_code, unit_price, reason,
@@ -294,6 +294,10 @@ const toTicket = (r: Row): Ticket => ({
   createdAt: optTime(r, 'created_at'),
   updatedAt: optTime(r, 'updated_at'),
   paxOrder: optNum(r, 'pax_order'),
+  channel: optStr(r, 'channel'),
+  onlinePending: r.online_pending == null ? false : reqBool(r, 'online_pending'),
+  holdExpiresAt: optTime(r, 'hold_expires_at'),
+  paymentOrderId: optNum(r, 'payment_order_id'),
 });
 
 const toCancellation = (r: Row): SeatCancellation => ({
@@ -540,6 +544,7 @@ const toHistoryRow = (r: Row): HistoryRow => {
     bookedStationName: optStr(r, 'booked_station_name'),
     soldByName: optStr(r, 'sold_by_name'),
     soldByCode: optStr(r, 'sold_by_code'),
+    channel: optStr(r, 'channel'),
     actedAt: optTime(r, 'acted_at'),
   };
 };

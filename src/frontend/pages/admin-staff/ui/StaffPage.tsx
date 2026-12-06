@@ -22,7 +22,7 @@ import { EmployeeModal } from '@/features/edit-employee';
 import { grantCeiling, stationScope } from '@/features/hr-delegation';
 import { allLoaded, dataOr, useQuery } from '@/shared/api';
 import type { QueryState } from '@/shared/api';
-import { formatDate, toLocalDateStr, usePaged } from '@/shared/lib';
+import { DEFAULT_PAGE_SIZE, formatDate, toLocalDateStr, useDebounced, usePaged, useServerPaged } from '@/shared/lib';
 import {
   AdminModal,
   ak,
@@ -81,14 +81,12 @@ function ScopeRegionsModal({ employee, stations, onClose }: { employee: Employee
  * (kèm ngày nghỉ và lý do) để giữ lịch sử. Loại nhân viên quyết định quyền và việc bắt buộc bằng lái; trạm/khu vực quyết định phạm vi xem dữ liệu.
  */
 export function StaffPage() {
-  const employees = useQuery(staffQueries.employees());
   // Tài khoản gắn với nhân viên qua users.employee_id — đọc từ danh sách tài khoản để luôn khớp sau khi tạo hoặc đổi tên.
   const accountsQ = useQuery(accountQueries.accounts());
   const accounts = dataOr(accountsQ, []);
   const stationsQ = useQuery(staffQueries.stations());
   const typesQ = useQuery(staffQueries.employeeTypes());
   const statusesQ = useQuery(staffQueries.employmentStatuses());
-  const all = dataOr(employees, []);
   const stations = dataOr(stationsQ, []);
   const types = dataOr(typesQ, []);
   const statuses = dataOr(statusesQ, []);
@@ -97,8 +95,10 @@ export function StaffPage() {
   const session = useSession();
   const root = !!session && isRootAdmin(session);
   const ceiling = grantCeiling(session);
-  // ERD quy tắc g: chỉ thêm được trạm / khu vực trong phạm vi xem của mình. Form chỉ mở khi nhân viên + trạm đã tải → không còn pending.
-  const scope = stationScope(session, employees, stationsQ);
+  // ERD quy tắc g: chỉ thêm được trạm / khu vực trong phạm vi xem của mình. Phạm vi tính từ hồ sơ của CHÍNH người đăng nhập (tra riêng, không tải cả danh sách);
+  // admin gốc không cần tra. Form chỉ mở khi hồ sơ này + trạm đã tải → không còn pending.
+  const meQ = useQuery(staffQueries.myEmployee(!!session && !root, session?.user.id ?? '', session?.user.username ?? ''));
+  const scope = stationScope(session, meQ, stationsQ);
   const catalog = usePermissionCatalog();
   const protectedKeys = protectedKeysOf(dataOr(catalog, { groups: [] }));
   /**
@@ -121,6 +121,25 @@ export function StaffPage() {
   const [status, setStatus] = useState('');
   const [station, setStation] = useState('');
   const [region, setRegion] = useState('');
+
+  // Danh sách nhân viên có ~1000 dòng nên mặc định để BACKEND phân trang + tìm theo `q` (mã / tên / SĐT / tài khoản). Bốn bộ lọc Loại / Trạng thái / Trạm /
+  // Khu vực backend chưa hỗ trợ (BACKEND_TODO) → khi bật bất kỳ bộ lọc nào thì tải cả danh sách và lọc ở trình duyệt như trước.
+  const structured = !!(typeId || status || station || region);
+  const debouncedSearch = useDebounced(search);
+  const serverPaged = useServerPaged(`q:${debouncedSearch.trim()}`, DEFAULT_PAGE_SIZE);
+  const pageQ = useQuery(staffQueries.employeesPage(!structured, debouncedSearch, serverPaged.page, serverPaged.pageSize));
+  const fullQ = useQuery(staffQueries.employeesIf(structured));
+  const pageRows = pageQ.status === 'success' ? pageQ.data.items : null;
+  const employees: QueryState<Employee[]> = useMemo(
+    () => (structured ? fullQ : pageRows ? { status: 'success', data: pageRows } : pageQ.status === 'error' ? { status: 'error', message: pageQ.message } : { status: 'loading' }),
+    [structured, fullQ, pageRows, pageQ],
+  );
+  const all = dataOr(employees, []);
+  const total = !structured && pageQ.status === 'success' ? pageQ.data.total : all.length;
+  const reloadEmployees = () => {
+    (structured ? fullQ : pageQ).reload();
+    meQ.reload(); // sửa hồ sơ của chính mình đổi phạm vi trạm
+  };
   const [editing, setEditing] = useState<Employee | null | undefined>(undefined);
   const [changing, setChanging] = useState<Employee | null>(null);
   const [regionsFor, setRegionsFor] = useState<Employee | null>(null);
@@ -139,7 +158,7 @@ export function StaffPage() {
     // Danh mục quyền chỉ cần để nhận nhóm được bảo vệ (người không phải admin gốc).
     ...(root ? [] : [{ label: 'danh mục quyền', state: catalog, reload: catalog.reload }]),
   ];
-  const openEditor = (e: Employee | null) => whenLoaded([typesQ, stationsQ, employees], 'loại nhân viên và trạm', () => setEditing(e));
+  const openEditor = (e: Employee | null) => whenLoaded([typesQ, stationsQ, meQ], 'loại nhân viên và trạm', () => setEditing(e));
   const openStatus = (e: Employee) => whenLoaded([statusesQ], 'danh mục trạng thái', () => setChanging(e));
 
   // Tra theo khoá cho từng dòng bảng (Map) thay vì .find() trên cả danh sách mỗi dòng.
@@ -157,6 +176,7 @@ export function StaffPage() {
   const statusName = (code: string) => statusByCode.get(code)?.name ?? code;
 
   const filtered = useMemo(() => {
+    if (!structured) return all; // backend đã lọc theo `q` và cắt trang
     const kw = search.trim().toLowerCase();
     return all.filter((e) => {
       if (kw && ![e.fullName, e.employeeCode, e.phoneNumber, e.email].some((v) => v.toLowerCase().includes(kw))) return false;
@@ -167,9 +187,12 @@ export function StaffPage() {
       if (station && !worksAtStation(e.stationIds, e.regionKeys, Number(station), stations)) return false;
       return !region || e.regionKeys.includes(region);
     });
-  }, [all, search, typeId, status, station, region, stations]);
+  }, [structured, all, search, typeId, status, station, region, stations]);
   // Phân trang phía frontend (đổi bộ lọc → về trang 1; tải lại → giữ trang).
   const paged = usePaged(filtered, JSON.stringify([search, typeId, status, station, region]));
+  // Dòng hiển thị và số thứ tự đầu trang: chế độ backend phân trang thì `filtered` đã là đúng trang.
+  const rows = structured ? paged.pageItems : filtered;
+  const rowStart = structured ? paged.start : (serverPaged.page - 1) * serverPaged.pageSize;
 
   // Tạo tài khoản ngay tại danh sách nhân viên (menu Cập nhật của dòng; cùng quy tắc với trang Tài khoản — ERD quy tắc l, p): nhân viên chưa có
   // tài khoản, không ở trạng thái khoá đăng nhập; nhóm nhân sự chỉ admin gốc tạo; không ai tự tạo cho mình (lockedReason đã ẩn menu của hồ sơ
@@ -178,7 +201,7 @@ export function StaffPage() {
   const canCreateAccount = (e: Employee) =>
     accountsQ.status === 'success' && !accountByEmployee.has(e.id) && canHaveAccount(e, statusesQ.status === 'success' ? statuses : null);
   const openAccountCreator = (e: Employee) => {
-    employees.reload(); // hồ sơ mới nhất
+    reloadEmployees(); // hồ sơ mới nhất
     accountsQ.reload(); // danh sách tài khoản mới nhất (người khác có thể vừa tạo)
     setCreatingFor(e);
   };
@@ -187,7 +210,7 @@ export function StaffPage() {
     <>
       <Toolbar>
         <FilterField label="Tìm kiếm nhân viên" size="search">
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Họ tên, mã NV, SĐT, email..." />
+          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Họ tên, mã NV, SĐT, tài khoản..." />
         </FilterField>
         <FilterField label="Loại nhân viên" size="grow">
           <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
@@ -253,7 +276,7 @@ export function StaffPage() {
 
       <SectionBlock
         title="Danh sách đội ngũ nhân sự"
-        count={employees.status === 'success' ? `Hiển thị ${filtered.length} / ${all.length} nhân viên` : undefined}
+        count={employees.status === 'success' ? (structured ? `Hiển thị ${filtered.length} / ${all.length} nhân viên` : `Hiển thị ${rows.length} / ${total} nhân viên`) : undefined}
       >
         <table className={cx(ak.table, ak.dense)}>
           <thead>
@@ -275,16 +298,16 @@ export function StaffPage() {
           <tbody>
             <StateRows
               state={employees}
-              onRetry={employees.reload}
+              onRetry={reloadEmployees}
               colSpan={10}
-              count={filtered.length}
-              empty={all.length ? 'Không tìm thấy nhân viên phù hợp.' : 'Chưa có nhân viên nào.'}
+              count={rows.length}
+              empty={all.length || total || debouncedSearch.trim() ? 'Không tìm thấy nhân viên phù hợp.' : 'Chưa có nhân viên nào.'}
             >
-              {paged.pageItems.map((e, i) => {
+              {rows.map((e, i) => {
                 const warn = licenseWarning(e.licenseExpiry);
                 return (
                   <tr key={e.id}>
-                    <td className={ak.colStt}>{paged.start + i + 1}</td>
+                    <td className={ak.colStt}>{rowStart + i + 1}</td>
                     <td className={ak.colCode}>
                       <span className={ak.plate}>{e.employeeCode}</span>
                     </td>
@@ -345,14 +368,18 @@ export function StaffPage() {
             </StateRows>
           </tbody>
         </table>
-        <TableFooter page={paged.page} pageSize={paged.pageSize} total={paged.total} onPage={paged.setPage} onPageSize={paged.setPageSize} />
+        {structured ? (
+          <TableFooter page={paged.page} pageSize={paged.pageSize} total={paged.total} onPage={paged.setPage} onPageSize={paged.setPageSize} />
+        ) : (
+          <TableFooter page={serverPaged.page} pageSize={serverPaged.pageSize} total={total} onPage={serverPaged.setPage} onPageSize={serverPaged.setPageSize} />
+        )}
       </SectionBlock>
 
       {creatingFor && (
         <AccountModal
           account={null}
           types={types}
-          employeesQ={employees}
+          employeesQ={{ status: 'success', data: [creatingFor] }} // đã biết đúng nhân viên cần tạo tài khoản: không cần tải cả danh sách
           presetEmployeeId={creatingFor.id}
           linkedEmployeeIds={new Set(accounts.flatMap((a) => (a.employeeId == null ? [] : [a.employeeId])))}
           canCreateFor={(e) => canHaveAccount(e, statuses) && (root || (e.userId !== meId && !isProtectedEmployee(e, types, protectedKeys)))}
@@ -360,7 +387,7 @@ export function StaffPage() {
           onSaved={() => {
             setCreatingFor(null);
             accountsQ.reload();
-            employees.reload();
+            reloadEmployees();
           }}
         />
       )}
@@ -372,7 +399,7 @@ export function StaffPage() {
           onClose={() => setChanging(null)}
           onSaved={() => {
             setChanging(null);
-            employees.reload();
+            reloadEmployees();
           }}
         />
       )}
@@ -387,7 +414,7 @@ export function StaffPage() {
           onClose={() => setEditing(undefined)}
           onSaved={() => {
             setEditing(undefined);
-            employees.reload();
+            reloadEmployees();
           }}
         />
       )}

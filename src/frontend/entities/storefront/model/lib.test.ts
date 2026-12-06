@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_MAX_SEATS_PER_BOOKING,
   arriveAt,
   filterTrips,
+  formatCutoff,
+  bookingTotal,
+  isOrderCode,
+  PAYMENT_STATUS_INFO,
+  PAYMENT_STATUS_LABEL,
+  formatCountdown,
+  holdRemainingMs,
+  isSafeCheckoutUrl,
+  orderCodeFromParams,
+  shuttleDelta,
+  shuttleDeltaTotal,
   formatDuration,
   groupByFloor,
   isBookableDate,
+  isOnlineBookable,
   isValidPhone,
-  MAX_SEATS_PER_BOOKING,
   normalizePhone,
   NO_TRIP_FILTER,
   paramsToSearch,
@@ -74,8 +86,11 @@ describe('sơ đồ ghế', () => {
   it('chọn / bỏ ghế và chặn quá giới hạn', () => {
     expect(toggleSeat(['A1'], 'A2')).toEqual(['A1', 'A2']);
     expect(toggleSeat(['A1', 'A2'], 'A1')).toEqual(['A2']);
-    const full = Array.from({ length: MAX_SEATS_PER_BOOKING }, (_, i) => `A${i + 1}`);
+    const full = Array.from({ length: DEFAULT_MAX_SEATS_PER_BOOKING }, (_, i) => `A${i + 1}`);
     expect(toggleSeat(full, 'B1')).toEqual(full);
+    expect(toggleSeat(['A1', 'A2'], 'A3', 2)).toEqual(['A1', 'A2']); // giới hạn lấy từ cài đặt backend
+    expect(toggleSeat(['A1', 'A2'], 'A3', 3)).toEqual(['A1', 'A2', 'A3']);
+    expect(toggleSeat(['A1', 'A2'], 'A1', 2)).toEqual(['A2']); // đã đủ giới hạn vẫn bỏ chọn được
   });
 });
 
@@ -108,5 +123,113 @@ describe('thông tin hành khách', () => {
     expect(isBookableDate('2026-12-01', '2026-12-01')).toBe(true);
     expect(isBookableDate('2026-11-30', '2026-12-01')).toBe(false);
     expect(isBookableDate('', '2026-12-01')).toBe(false);
+  });
+});
+
+describe('isOnlineBookable (đóng bán online trước giờ khởi hành, ERD_ThanhToanOnline R1 / R3)', () => {
+  const at = (hhmm: string) => new Date(`2026-12-10T${hhmm}:00`).getTime();
+  it('còn nhiều hơn 1 giờ 5 phút thì đặt được; đúng 1 giờ 5 phút vẫn được', () => {
+    expect(isOnlineBookable('2026-12-10', '12:00', at('08:00'))).toBe(true); // còn 4 giờ
+    expect(isOnlineBookable('2026-12-10', '12:00', at('10:55'))).toBe(true); // còn 1 giờ 5 phút: hạn giữ đúng 5 phút
+  });
+  it('còn dưới 1 giờ 5 phút thì đã đóng (hạn giữ tính ra dưới 5 phút)', () => {
+    expect(isOnlineBookable('2026-12-10', '12:00', at('10:56'))).toBe(false); // 1 giờ 4 phút
+    expect(isOnlineBookable('2026-12-10', '12:00', at('11:00'))).toBe(false); // đúng mốc 1 giờ
+    expect(isOnlineBookable('2026-12-10', '12:00', at('11:59'))).toBe(false);
+  });
+  it('chuyến đã qua giờ thì đóng', () => {
+    expect(isOnlineBookable('2026-12-10', '12:00', at('13:00'))).toBe(false);
+    expect(isOnlineBookable('2026-12-09', '12:00', at('08:00'))).toBe(false);
+  });
+  it('đổi mốc cutoff theo cài đặt', () => {
+    expect(isOnlineBookable('2026-12-10', '12:00', at('10:30'), 60)).toBe(true); // còn 1 giờ 30, cutoff 1 giờ
+    expect(isOnlineBookable('2026-12-10', '12:00', at('10:56'), 60)).toBe(false);
+    expect(isOnlineBookable('2026-12-10', '12:00', at('11:50'), 0)).toBe(true);
+  });
+  it('chấp nhận giờ có giây (HH:mm:ss); ngày giờ sai thì coi như đóng', () => {
+    expect(isOnlineBookable('2026-12-10', '12:00:00', at('08:00'))).toBe(true);
+    expect(isOnlineBookable('abc', '12:00', at('08:00'))).toBe(false);
+    expect(isOnlineBookable('2026-12-10', '', at('08:00'))).toBe(false);
+  });
+});
+
+describe('formatCutoff', () => {
+  it('đổi phút sang chữ', () => {
+    expect(formatCutoff(60)).toBe('1 giờ');
+    expect(formatCutoff(90)).toBe('1 giờ 30 phút');
+    expect(formatCutoff(45)).toBe('45 phút');
+    expect(formatCutoff(0)).toBe('0 phút');
+    expect(formatCutoff(-5)).toBe('0 phút');
+  });
+});
+
+describe('shuttleDelta / bookingTotal (đón bằng trung chuyển, giá theo cặp trạm thật)', () => {
+  const seat = (code: string, price: number) => ({ code, floor: 'down' as const, taken: false, price });
+  const opt = (price: number) => ({ id: 3, name: 'Ngã tư Bình Phú', address: '', price });
+  it('không chọn trung chuyển thì không đổi giá', () => {
+    expect(shuttleDelta(280_000, null)).toBe(0);
+  });
+  it('chênh giá mỗi ghế = giá điểm trung chuyển − giá chuyến (có thể âm)', () => {
+    expect(shuttleDelta(280_000, opt(270_000))).toBe(-10_000);
+    expect(shuttleDelta(280_000, opt(300_000))).toBe(20_000);
+    expect(shuttleDelta(280_000, opt(280_000))).toBe(0);
+  });
+  it('dùng cả trung chuyển đón và trả thì cộng hai chênh lệch', () => {
+    expect(shuttleDeltaTotal(280_000, opt(270_000), opt(290_000))).toBe(0);
+    expect(shuttleDeltaTotal(280_000, opt(270_000), null)).toBe(-10_000);
+    expect(shuttleDeltaTotal(280_000, null, null)).toBe(0);
+  });
+  it('tổng tiền cộng chênh giá cho từng ghế', () => {
+    const seats = [seat('A1', 280_000), seat('A2', 280_000)];
+    expect(bookingTotal(seats, 0)).toBe(560_000);
+    expect(bookingTotal(seats, -10_000)).toBe(540_000);
+    expect(bookingTotal([], 20_000)).toBe(0);
+  });
+});
+
+describe('isOrderCode (phân biệt mã đơn với mã vé khi tra cứu)', () => {
+  it('mã đơn 12 ký tự chữ / số, không 0 1 I O', () => {
+    expect(isOrderCode('ABCDEFGH2345')).toBe(true);
+    expect(isOrderCode('ABCDEFGH234')).toBe(false);
+    expect(isOrderCode('ABCDEFGH2340')).toBe(false);
+    expect(isOrderCode('ABCDEFGHI234')).toBe(false);
+  });
+  it('mã vé có gạch ngang hoặc ngắn hơn không phải mã đơn', () => {
+    expect(isOrderCode('SGCD-0001')).toBe(false);
+    expect(isOrderCode('HN100102')).toBe(false);
+  });
+});
+
+describe('thanh toán online', () => {
+  it('formatCountdown: mm:ss, từ 1 giờ có giờ, làm tròn lên', () => {
+    expect(formatCountdown(249_000)).toBe('04:09');
+    expect(formatCountdown(500)).toBe('00:01');
+    expect(formatCountdown(0)).toBe('00:00');
+    expect(formatCountdown(-5)).toBe('00:00');
+    expect(formatCountdown(3_725_000)).toBe('1:02:05');
+  });
+  it('holdRemainingMs: không có hạn → null, quá hạn → 0', () => {
+    expect(holdRemainingMs(null, 1000)).toBeNull();
+    expect(holdRemainingMs(5000, 1000)).toBe(4000);
+    expect(holdRemainingMs(500, 1000)).toBe(0);
+  });
+  it('isSafeCheckoutUrl chỉ nhận http(s)', () => {
+    expect(isSafeCheckoutUrl('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?x=1')).toBe(true);
+    expect(isSafeCheckoutUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeCheckoutUrl('data:text/html,hi')).toBe(false);
+  });
+  it('orderCodeFromParams đọc ma hoặc code, bỏ mã sai', () => {
+    expect(orderCodeFromParams(new URLSearchParams('ma=abcdefgh2345'))).toBe('ABCDEFGH2345');
+    expect(orderCodeFromParams(new URLSearchParams('code=ABCDEFGH2345'))).toBe('ABCDEFGH2345');
+    expect(orderCodeFromParams(new URLSearchParams('ma=SGCD-0001'))).toBe('');
+    expect(orderCodeFromParams(new URLSearchParams(''))).toBe('');
+  });
+  it('mọi trạng thái đơn đều có nội dung hiển thị', () => {
+    for (const info of Object.values(PAYMENT_STATUS_INFO)) {
+      expect(info.title).not.toBe('');
+      expect(info.message).not.toBe('');
+    }
+    expect(Object.keys(PAYMENT_STATUS_INFO)).toHaveLength(6);
+    expect(Object.keys(PAYMENT_STATUS_LABEL).sort()).toEqual(Object.keys(PAYMENT_STATUS_INFO).sort());
   });
 });

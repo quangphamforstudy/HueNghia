@@ -1,8 +1,8 @@
 import { storefrontQueries } from '@/entities/storefront';
-import type { StationChoice } from '@/entities/storefront';
+import type { RouteStations, StationChoice } from '@/entities/storefront';
 import { useQuery } from '@/shared/api';
 import { Button, cx } from '@/shared/ui';
-import { ARROW_RIGHT, PIN } from '@/shared/ui/icons';
+import { PIN } from '@/shared/ui/icons';
 import { QueryBlock } from './QueryBlock';
 import s from './BookingPage.module.css';
 
@@ -25,17 +25,19 @@ function StationList({
       {list.map((st) => (
         <label key={st.id} className={cx(s.station, value === st.id && s.stationOn)}>
           <input type="radio" name={name} checked={value === st.id} onChange={() => onPick(st)} />
-          <span className={cx(s.pin, st.kind === 'shuttle' && s.pinShuttle)}>{st.kind === 'shuttle' ? ARROW_RIGHT : PIN}</span>
+          <span className={s.pin}>{PIN}</span>
           <span className={s.stationText}>
             <b>{st.name}</b>
-            {st.address && <em>{st.address}</em>}
-            {st.kind === 'shuttle' && <span className={s.tag}>Có trung chuyển</span>}
+            {st.address && <em title={st.address}>{st.address}</em>}
           </span>
         </label>
       ))}
     </fieldset>
   );
 }
+
+/** Điểm lên xe ở bước này chỉ gồm trạm chính; điểm đón trung chuyển (kind = 'shuttle') chọn ở bước Hành khách. */
+const mainPickups = (d: RouteStations): StationChoice[] => d.pickups.filter((p) => p.kind === 'main');
 
 /** Bước 1 — chọn điểm đón / điểm trả của cặp tỉnh (ERD_KhachHang mục 5). Chỉ có một điểm trả thì chọn sẵn. */
 export function RouteStep({
@@ -55,7 +57,13 @@ export function RouteStep({
 }) {
   const res = useQuery(storefrontQueries.routeStations(fromRegionId, toRegionId));
   return (
-    <QueryBlock state={res} empty={(d) => d.pickups.length === 0 || d.dropoffs.length === 0} emptyText="Chưa có tuyến xe cho chiều đi này. Vui lòng chọn chiều khác hoặc gọi hotline.">
+    <QueryBlock state={res} empty={(d) => mainPickups(d).length === 0 || d.dropoffs.length === 0}
+      emptyText={(d) =>
+        mainPickups(d).length > 0 && d.dropoffs.length === 0
+          ? 'Chưa có điểm trả cho tuyến này. Vui lòng chọn điểm đến khác hoặc gọi hotline.'
+          : 'Chưa có tuyến xe cho chiều đi này. Vui lòng chọn chiều khác hoặc gọi hotline.'
+      }
+    >
       {(data) => {
         const effectiveDropoff = dropoff ?? (data.dropoffs.length === 1 ? data.dropoffs[0] : null);
         return (
@@ -64,18 +72,9 @@ export function RouteStep({
               Chọn điểm lên xe và điểm xuống xe
             </h2>
             <div className={s.cols}>
-              <StationList title="Điểm lên xe" name="pickup" list={data.pickups} value={pickup?.id ?? null} onPick={(st) => onChange({ pickup: st, dropoff: effectiveDropoff })} />
+              <StationList title="Điểm lên xe" name="pickup" list={mainPickups(data)} value={pickup?.id ?? null} onPick={(st) => onChange({ pickup: st, dropoff: effectiveDropoff })} />
               <StationList title="Điểm xuống xe" name="dropoff" list={data.dropoffs} value={effectiveDropoff?.id ?? null} onPick={(st) => onChange({ pickup, dropoff: st })} />
             </div>
-            <ul className={s.legend} aria-label="Chú thích">
-              <li>
-                <span className={s.pin}>{PIN}</span>Lên tại trạm
-              </li>
-              <li>
-                <span className={cx(s.pin, s.pinShuttle)}>{ARROW_RIGHT}</span>Có trung chuyển
-              </li>
-            </ul>
-            <p className={s.hint}>Vui lòng chọn đúng điểm lên, xuống xe để thấy các chuyến phù hợp nhất.</p>
             <div className={s.actions}>
               <Button
                 type="button"

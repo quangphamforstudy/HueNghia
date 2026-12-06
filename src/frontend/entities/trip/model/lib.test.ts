@@ -86,6 +86,7 @@ describe('tiện ích', () => {
       vehicleTypeId: 1,
       name: 'X',
       note: '',
+      durationMin: null,
       pickupStationIds: [],
       vehicleId: null,
       driverId: null,
@@ -93,6 +94,13 @@ describe('tiện ích', () => {
     };
     expect(validateTrip(base)).toEqual({ toStationId: 'Trạm đến phải khác trạm đi.' });
     expect(Object.keys(validateTrip({ ...base, toStationId: 5, departTime: '', name: ' ' })).sort()).toEqual(['departTime', 'name']);
+  });
+  it('thời lượng: để trống hoặc số phút nguyên 1–7200', () => {
+    const ok = { directionId: 1, routeId: 1, fromStationId: 2, toStationId: 5, departDate: '2026-10-30', departTime: '07:30', vehicleTypeId: 1, name: 'X', note: '', pickupStationIds: [], vehicleId: null, driverId: null, helperId: null };
+    expect(validateTrip({ ...ok, durationMin: null })).toEqual({});
+    expect(validateTrip({ ...ok, durationMin: 360 })).toEqual({});
+    expect(validateTrip({ ...ok, durationMin: 7200 })).toEqual({});
+    for (const bad of [0, -5, 7201, 1.5]) expect(validateTrip({ ...ok, durationMin: bad }).durationMin).toBeDefined();
   });
 });
 

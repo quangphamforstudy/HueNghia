@@ -28,7 +28,8 @@ import type {
  *   POST   /admin/trips                      → tạo phơi đơn (template_id null). code, status = 'open', layout_id (sơ đồ mặc định của loại xe),
  *                                              from_region_id / to_region_id (từ hướng) do backend gán.
  *   PATCH  /admin/trips/:id                  → sửa đủ trường của form; chỉ khi status = 'open' (khác → 409 TRIP_LOCKED).
- *                                              Không đổi direction_id (trigger chặn). Đổi xe / tài xế / phụ xe ghi trip_events.
+ *                                              Đổi direction_id được nếu hướng mới chứa hướng cũ (422 DIRECTION_LOCKED); đã có vé thì cùng tỉnh đến,
+ *                                              trạm đi cũ giữ làm trạm nhận thêm (409 TRIP_HAS_TICKETS). Đổi xe / tài xế / phụ xe ghi trip_events.
  *   PATCH  /admin/trips/:id/crew             { vehicle_id, driver_id, helper_id } → đổi xe / tài xế / phụ xe khi status = 'open' | 'reopened'
  *                                              (trip.change_crew), ghi trip_events kèm reopen_id nếu đang re-open.
  *   POST   /admin/trips/:id/cancel           { cancel_reason_id, cancel_note } → hủy; chỉ khi status = 'open' và phơi KHÔNG còn vé
@@ -72,6 +73,7 @@ const toTrip = (r: Row): Trip => ({
   layoutId: optNum(r, 'layout_id'),
   name: stripTimeSuffix(reqStr(r, 'name')),
   note: optStr(r, 'note'),
+  durationMin: optNum(r, 'duration_min'),
   status: reqEnum<TripStatus>(r, 'status', STATUSES),
   vehicleId: optNum(r, 'vehicle_id'),
   driverId: optNum(r, 'driver_id'),
@@ -97,6 +99,7 @@ const toTemplate = (r: Row): TripTemplate => ({
   vehicleTypeId: reqNum(r, 'vehicle_type_id'),
   name: stripTimeSuffix(reqStr(r, 'name')),
   note: optStr(r, 'note'),
+  durationMin: optNum(r, 'duration_min'),
   isActive: reqBool(r, 'is_active'),
   pickupStationIds: reqNumList(r, 'pickup_station_ids'),
   ...toAudit(r),
@@ -120,6 +123,7 @@ const planBody = (i: TripPlanInput) => ({
   vehicle_type_id: i.vehicleTypeId,
   name: i.name.trim(),
   note: nullIfEmpty(i.note),
+  duration_min: i.durationMin,
   pickup_station_ids: i.pickupStationIds,
 });
 const crewBody = (i: CrewInput) => ({ vehicle_id: i.vehicleId, driver_id: i.driverId, helper_id: i.helperId });

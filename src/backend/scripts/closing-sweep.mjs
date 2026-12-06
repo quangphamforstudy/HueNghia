@@ -88,6 +88,7 @@ async function mkStaff(label, permissions, station) {
   let l = await c.post('/auth/login', { username, password: 'Pass12345' });
   if (l.j?.user?.must_change_password) {
     ok((await c.post('/auth/change-password', { current_password: 'Pass12345', new_password: PW })).s < 300, `đổi mật khẩu ${label}`);
+    await c.post('/auth/logout'); // luật một phiên: đăng xuất phiên đầu trước khi đăng nhập lại
     l = await c.post('/auth/login', { username, password: PW });
   }
   ok(l.s === 200, `đăng nhập ${label}`, l);
@@ -522,7 +523,7 @@ ok(r.j.cash_amount === 100000 && r.j.booked_ticket_count === 0 && r.j.sold_ticke
 
 // đồng thời: hai phiên của cùng một người cùng bấm kết ca
 const sA2 = new Client();
-await sA2.post('/auth/login', { username: sA.username, password: PW });
+sA2.cookie = sA.c.cookie; // luật một phiên: hai yêu cầu đồng thời dùng chung một phiên
 const [c1, c2] = await Promise.all([sA.c.post('/closing/shift', body({ actual_cash: 100000, expenses: [] })), sA2.post('/closing/shift', body({ actual_cash: 100000 }))]);
 const wins = [c1, c2].filter((x) => x.s === 201), losses = [c1, c2].filter((x) => x.s !== 201);
 ok(wins.length === 1 && losses.length === 1 && code(losses[0]) === 'NOTHING_TO_CLOSE', 'hai phiên cùng kết ca: đúng một cái thắng, cái kia NOTHING_TO_CLOSE (không đếm trùng)', [c1.s, c2.s, code(c1), code(c2)]);
@@ -685,7 +686,7 @@ if (TEST_DB) {
   ok(q.out === '0', 'DB: không dòng tiền nào bị đếm hai lần', q);
   q = psql(`SELECT count(*) FROM (SELECT origin_ticket_id, kind FROM shift_closing_tickets GROUP BY 1, 2 HAVING count(*) > 1) x`);
   ok(q.out === '0', 'DB: không lượt vé nào bị đếm hai lần', q);
-  q = psql(`SELECT count(*) FROM shift_closings s WHERE NOT is_legacy AND (cash_amount <> COALESCE((SELECT sum(cash_amount) FROM shift_closing_stations WHERE shift_closing_id = s.id), 0) OR payable_amount <> cash_amount + transfer_amount - expense_amount - advance_given_amount + advance_returned_amount)`);
+  q = psql(`SELECT count(*) FROM shift_closings s WHERE NOT is_legacy AND (cash_amount <> COALESCE((SELECT sum(cash_amount) FROM shift_closing_stations WHERE shift_closing_id = s.id), 0) OR payable_amount <> cash_amount + transfer_amount - expense_amount - (advance_given_amount - advance_expense_amount) + advance_returned_amount)`);
   ok(q.out === '0', 'DB: mọi kết ca: header = tổng theo trạm, payable đúng công thức', q);
   q = psql(`SELECT count(DISTINCT event_type) FROM activity_logs WHERE event_type IN ('depart', 'open_reopen', 'close_reopen', 'freeze', 'receive_trip_advance', 'edit_trip_advance', 'edit_trip_advance_given', 'close_shift')`);
   ok(q.out === '8', 'nhật ký: đủ 8 loại sự kiện depart / open_reopen / close_reopen / freeze / tiền ứng / close_shift', q);

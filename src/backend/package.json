@@ -38,6 +38,8 @@
     "test:closing":"node scripts/closing-sweep.mjs",
     "test:closing-extra": "node scripts/closing-extra-sweep.mjs",
     "test:db": "node scripts/db-check.mjs",
+    "test:online": "node scripts/online-sweep.mjs",
+    "test:customer": "node scripts/customer-sweep.mjs",
     "lint": "eslint ."
   },
   "prisma": {

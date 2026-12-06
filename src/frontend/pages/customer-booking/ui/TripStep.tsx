@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   arriveAt,
+  DEFAULT_BOOKING_CUTOFF_MINUTES,
   filterTrips,
+  formatCutoff,
   formatDuration,
   HOUR_BANDS,
+  isOnlineBookable,
   NO_TRIP_FILTER,
   PRICE_BANDS,
   storefrontQueries,
@@ -12,7 +15,7 @@ import {
 } from '@/entities/storefront';
 import type { SeatCell, StationChoice, TripFilter, TripOffer, TripSearch } from '@/entities/storefront';
 import { useQuery } from '@/shared/api';
-import { formatMoney } from '@/shared/lib';
+import { formatMoney, useNow } from '@/shared/lib';
 import { cx } from '@/shared/ui';
 import { ARROW_RIGHT, BLANKET, BOLT, BOTTLE, CLOCK, INFO, WIFI } from '@/shared/ui/icons';
 import { QueryBlock } from './QueryBlock';
@@ -28,12 +31,14 @@ const amenityIcon = (name: string) => {
   return INFO;
 };
 
-function TripCard({ trip, open, onToggle, children }: { trip: TripOffer; open: boolean; onToggle: () => void; children: ReactNode }) {
+function TripCard({ trip, open, closed, onToggle, children }: { trip: TripOffer; open: boolean; closed: boolean; onToggle: () => void; children: ReactNode }) {
   const arrive = arriveAt(trip.departTime, trip.durationMin);
   const full = trip.seatsEmpty <= 0;
   const low = !full && trip.seatsEmpty <= 5;
+  // Đã đóng bán online (còn quá ít thời gian tới giờ chạy, hoặc admin tắt đặt vé online): không chọn chỗ được, kể cả khi còn ghế.
+  const blocked = full || closed;
   return (
-    <li className={cx(s.trip, open && s.tripOpen, full && s.tripFull)}>
+    <li className={cx(s.trip, open && s.tripOpen, blocked && s.tripFull)}>
       <div className={s.tripRow}>
         <div className={s.tripTime}>
           <div className={s.times}>
@@ -58,7 +63,7 @@ function TripCard({ trip, open, onToggle, children }: { trip: TripOffer; open: b
         <div className={s.tripInfo}>
           <div className={s.vehicle}>
             <b>{trip.vehicleType}</b>
-            <span className={cx(s.seatsLeft, low && s.seatsLow, full && s.seatsNone)}>{full ? 'Hết chỗ' : `Còn ${trip.seatsEmpty}/${trip.seatsTotal} chỗ`}</span>
+            <span className={cx(s.seatsLeft, low && s.seatsLow, blocked && s.seatsNone)}>{closed ? 'Đã đóng bán online' : full ? 'Hết chỗ' : `Còn ${trip.seatsEmpty}/${trip.seatsTotal} chỗ`}</span>
           </div>
           <p className={s.stops}>
             {trip.fromStation} {ARROW_RIGHT} {trip.toStation}
@@ -76,8 +81,8 @@ function TripCard({ trip, open, onToggle, children }: { trip: TripOffer; open: b
         </div>
         <div className={s.tripSide}>
           <strong className={s.price}>{formatMoney(trip.price)}</strong>
-          <button type="button" className={cx(s.chooseBtn, open && s.chooseOn)} disabled={full} aria-expanded={open} onClick={onToggle}>
-            {full ? 'Hết chỗ' : open ? 'Đóng sơ đồ' : 'Chọn chỗ'}
+          <button type="button" className={cx(s.chooseBtn, open && s.chooseOn)} disabled={blocked} aria-expanded={open} onClick={onToggle}>
+            {closed ? 'Đã đóng bán' : full ? 'Hết chỗ' : open ? 'Đóng sơ đồ' : 'Chọn chỗ'}
           </button>
         </div>
       </div>
@@ -105,6 +110,12 @@ export function TripStep({
   onNext: () => void;
 }) {
   const res = useQuery(storefrontQueries.trips(search, pickup.id, dropoff.id));
+  const site = useQuery(storefrontQueries.site());
+  // Chưa đọc được cài đặt thì dùng mặc định; backend vẫn là nơi chặn thật (409 ONLINE_CLOSED).
+  const cutoff = site.status === 'success' ? site.data.bookingCutoffMinutes : DEFAULT_BOOKING_CUTOFF_MINUTES;
+  const onlineOn = site.status === 'success' ? site.data.onlinePaymentEnabled : true;
+  const now = useNow(30_000);
+  const isClosed = (t: TripOffer) => !onlineOn || !isOnlineBookable(search.date, t.departTime, now, cutoff);
   const [filter, setFilter] = useState<TripFilter>(NO_TRIP_FILTER);
   const all = res.status === 'success' ? res.data : null;
   const shown = useMemo(() => (all ? filterTrips(all, filter) : []), [all, filter]);
@@ -127,6 +138,11 @@ export function TripStep({
         <b>{pickup.name}</b> {ARROW_RIGHT} <b>{dropoff.name}</b>
       </p>
 
+      {!onlineOn && (
+        <div className={s.stateError} role="alert">
+          <span>Đặt vé online tạm ngưng. Vui lòng liên hệ nhà xe để đặt vé.</span>
+        </div>
+      )}
       <QueryBlock state={res} empty={(d) => d.length === 0} emptyText="Không có chuyến nào cho ngày và điểm đón / trả đã chọn. Hãy thử đổi ngày hoặc điểm đón / trả.">
         {() => (
           <>
@@ -165,6 +181,12 @@ export function TripStep({
                 </select>
               </label>
             </div>
+            {onlineOn && all?.some(isClosed) && (
+              <p className={s.notice}>
+                {INFO}
+                <span>Vé online đóng bán trước giờ chạy khoảng {formatCutoff(cutoff)}. Chuyến đã đóng bán vui lòng đặt qua hotline hoặc tại quầy.</span>
+              </p>
+            )}
             {shown.length === 0 ? (
               <div className={s.state}>
                 Không có chuyến nào khớp bộ lọc.{' '}
@@ -178,10 +200,11 @@ export function TripStep({
                   <TripCard
                     key={t.id}
                     trip={t}
-                    open={trip?.id === t.id}
+                    open={trip?.id === t.id && !isClosed(t)}
+                    closed={isClosed(t)}
                     onToggle={() => onChange(trip?.id === t.id ? { trip: null, seats: [] } : { trip: t, seats: [] })}
                   >
-                    <SeatPicker tripId={t.id} selected={seats} onChange={(next) => onChange({ trip: t, seats: next })} onContinue={onNext} />
+                    <SeatPicker tripId={t.id} pickupId={pickup.id} dropoffId={dropoff.id} selected={seats} onChange={(next) => onChange({ trip: t, seats: next })} onContinue={onNext} />
                   </TripCard>
                 ))}
               </ul>

@@ -183,6 +183,17 @@ export interface Ticket {
    * "Thủ công" ở tab Hành khách / Rước đường — lưu trên server nên mọi quầy thấy cùng một thứ tự.
    */
   paxOrder: number | null;
+  /** Kênh bán của vé (counter | pickup | online); '' khi backend chưa trả. */
+  channel: string;
+  /**
+   * Vé khách đặt qua website, còn hạn giữ chỗ và đang chờ khách thanh toán (backend `online_pending`). Nhân viên chỉ BÁN (thu tiền tại quầy) được;
+   * sửa / hủy / chuyển bị chặn (409 ONLINE_HOLD) cho tới khi khách trả tiền hoặc hết hạn giữ chỗ.
+   */
+  onlinePending: boolean;
+  /** Hạn giữ chỗ (ms) của vé hold; null = không có. */
+  holdExpiresAt: number | null;
+  /** Đơn thanh toán online chứa vé; null = vé không đi qua đơn online. */
+  paymentOrderId: number | null;
 }
 
 /**
@@ -451,6 +462,8 @@ export interface HistoryRow {
   /** '' khi vé còn hold (B34: người bán hiện "—"). */
   soldByName: string;
   soldByCode: string;
+  /** Kênh bán của vé (ticket.channel): counter | pickup | online; '' khi backend chưa trả. Vé online hiện tag "Online" ở cột Người bán. */
+  channel: string;
   /** acted_at của bản cuối — lần thao tác gần nhất. */
   actedAt: number | null;
 }

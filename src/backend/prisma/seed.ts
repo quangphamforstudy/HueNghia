@@ -1,5 +1,5 @@
-// Dữ liệu khởi đầu theo hợp đồng: nhóm + danh mục quyền, trạng thái làm việc, loại nhân viên, admin gốc, dữ liệu mẫu (nhân sự, thiết lập vận tải, mạng lưới tuyến).
-// Chạy lại nhiều lần an toàn (upsert / thêm cái còn thiếu theo tên); KHÔNG ghi đè mật khẩu của tài khoản đã tồn tại. Tắt dữ liệu mẫu nhân sự: SEED_DEMO=0.
+// Dữ liệu khởi đầu: danh mục quyền, trạng thái làm việc, loại nhân viên, admin gốc và dữ liệu mẫu.
+// SEED_MINIMAL=1 chỉ tạo danh mục quyền/trạng thái và admin gốc; SEED_DEMO=0 bỏ dữ liệu mẫu nhân sự.
 import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import { employeeCode, typeCodeFromName } from '../src/common/hr-rules';
@@ -75,6 +75,10 @@ const PERMISSIONS: [string, string, string, string | null, boolean][] = [
   ['approve_expense_request', 'accounting', 'Duyệt yêu cầu chi', null, false],
   ['manage_chi_categories', 'accounting', 'Quản lý nhóm và hạng mục chi', null, false],
   ['manage_ledgers', 'accounting', 'Nhập các sổ nghiệp vụ', null, false],
+  // ERD_ThanhToanOnline T6 (C32): khóa MỚI, không gán mặc định cho loại nhân viên nào; admin gốc luôn có. Khớp migration 20261203090000_online_payment.
+  ['view_online_orders', 'ticket_seat', 'Xem đơn thanh toán online', 'Xem đơn, giao dịch, hoàn tiền, IPN và nhật ký gọi API của vé đặt online; admin gốc luôn có', false],
+  // C35: khóa MỚI cho tài khoản khách. Khớp migration 20261204090000_customer_accounts.
+  ['manage_customer_accounts', 'ticket_seat', 'Quản lý tài khoản khách', 'Khóa / mở khóa tài khoản khách, buộc đặt lại mật khẩu, đổi SĐT khi khách mất số, gửi lại tin Zalo; admin gốc luôn có', false],
 ];
 
 const STATUSES: [code: string, name: string, locks: boolean][] = [['working', 'Đang làm việc', false], ['suspended', 'Tạm ngưng', true], ['left', 'Nghỉ việc', true]];
@@ -550,7 +554,7 @@ async function seedBooking(rootId: string) {
         const seatsNow = await tx.tripSeat.findMany({ where: { ticket_id: t.id }, select: { seat_code: true, floor_type: true } });
         const route = trip.route_id == null ? null : await tx.route.findUnique({ where: { id: trip.route_id }, select: { label: true } });
         const vehicle = trip.vehicle_id == null ? null : await tx.vehicle.findUnique({ where: { id: trip.vehicle_id }, select: { plate: true } });
-        const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, ...snap } = cur;
+        const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, pax_order: _po, payment_order_id: _pi, ...snap } = cur;
         await tx.ticketHistory.create({
           data: {
             ...snap, ticket_id: t.id, version_no: 1, event_type: 'migrated', cancellation_id: cancelId, seat_codes: seatsNow.map((s) => s.seat_code).join(','), seat_count: seatsNow.length,
@@ -629,8 +633,9 @@ async function seedAccounting(rootId: string) {
 }
 
 async function main() {
+  const minimal = process.env.SEED_MINIMAL === '1';
   await seedCatalog();
-  await seedTypes();
+  if (!minimal) await seedTypes();
 
   // Admin gốc (users.is_root): chỉ tạo khi chưa có; migration hr_v31 đã giữ admin cũ thành admin gốc nên không ghi đè mật khẩu.
   let root = await prisma.user.findFirst({ where: { is_root: true } });
@@ -641,6 +646,8 @@ async function main() {
     root = await prisma.user.create({ data: { username, is_root: true, display_name: 'Quản trị viên hệ thống', password_hash: await argon2.hash(password), must_change_password: true } });
     console.log(`Đã tạo tài khoản admin gốc "${username}" — sẽ bị bắt đổi mật khẩu khi đăng nhập lần đầu.`);
   }
+  if (minimal) return;
+
   await seedTransport(); // sau khi có permissions (khoá ngoại permission_key)
   await seedNetwork();
   await seedPricing(root.user_id); // sau seedTransport + seedNetwork: cần tuyến, trạm, loại xe

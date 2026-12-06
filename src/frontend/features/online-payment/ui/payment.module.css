@@ -1,0 +1,108 @@
+.countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+.countdown b {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-brand);
+}
+.countdownOver {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.error {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.ghost {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ghost:hover:not(:disabled) {
+  border-color: var(--color-danger-text);
+  color: var(--color-danger-text);
+}
+.ghost:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.ghost:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.zalo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.zalo_ok {
+  color: var(--color-success-text, #166534);
+}
+.zalo_bad {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.zaloBtn {
+  flex: none;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.zaloBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.zaloError {
+  flex-basis: 100%;
+  color: var(--color-danger-text);
+  font-size: 13px;
+}

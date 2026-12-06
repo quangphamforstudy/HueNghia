@@ -15,12 +15,15 @@ import {
   mergeSubOrder,
   moveId,
   normalizePhone,
+  onlinePendingNote,
   planCancel,
   resolveStopId,
   routeStopCounts,
   savedPaxOrder,
   seatQrText,
   seatView,
+  soldByLabel,
+  bookedByLabel,
   boardableItems,
   findStationByName,
   hourSlotOf,
@@ -95,6 +98,10 @@ const ticket = (id: number, o: Partial<Ticket>): Ticket => ({
   createdAt: id,
   updatedAt: id,
   paxOrder: null,
+  channel: 'counter',
+  onlinePending: false,
+  holdExpiresAt: null,
+  paymentOrderId: null,
   ...o,
 });
 
@@ -714,5 +721,39 @@ describe('khoá gộp chung giữa các màn + gom "In lại vé"', () => {
     expect(mergeReprints([rp(1, 'a', 'A1'), rp(2, 'b', 'A2', { printedByCode: 'NV02' })])).toHaveLength(2);
     expect(mergeReprints([rp(1, 'a', 'A1'), rp(2, 'b', 'A2', { customerName: 'Hà' })])).toHaveLength(2);
     expect(mergeReprints([rp(1, 'a', 'A1', { printedAt: null }), rp(2, 'b', 'A2', { printedAt: null })])).toHaveLength(2);
+  });
+});
+
+describe('soldByLabel (cột Người bán ở Lịch sử / Tìm kiếm vé)', () => {
+  it('vé online đã bán hiện tag "Online" thay cho tài khoản hệ thống', () => {
+    expect(soldByLabel({ channel: 'online', soldByCode: '', soldByName: 'system_online' })).toEqual({ text: 'Online', online: true });
+  });
+  it('vé quầy / đại lý / rước liền hiện mã nhân viên, không có mã thì tên', () => {
+    expect(soldByLabel({ channel: 'counter', soldByCode: 'NV00002', soldByName: 'Lan' })).toEqual({ text: 'NV00002', online: false });
+    expect(soldByLabel({ channel: 'pickup', soldByCode: '', soldByName: 'Hùng' })).toEqual({ text: 'Hùng', online: false });
+    expect(soldByLabel({ channel: '', soldByCode: 'NV00003', soldByName: '' })).toEqual({ text: 'NV00003', online: false });
+  });
+  it('vé còn hold chưa có người bán: text rỗng (giao diện hiện "—"), kể cả vé online đang chờ thanh toán', () => {
+    expect(soldByLabel({ channel: 'counter', soldByCode: '', soldByName: '' })).toEqual({ text: '', online: false });
+    expect(soldByLabel({ channel: 'online', soldByCode: '', soldByName: '' })).toEqual({ text: '', online: false });
+  });
+});
+
+describe('bookedByLabel (cột Người đặt ở Lịch sử / Tìm kiếm vé)', () => {
+  it('vé online (kể cả đang chờ thanh toán) hiện tag "Online" thay cho tài khoản hệ thống', () => {
+    expect(bookedByLabel({ channel: 'online', bookedByCode: '', bookedByName: 'system_online' })).toEqual({ text: 'Online', online: true });
+  });
+  it('vé quầy / đại lý hiện mã nhân viên, không có mã thì tên; chưa có người đặt thì rỗng', () => {
+    expect(bookedByLabel({ channel: 'counter', bookedByCode: 'NV00002', bookedByName: 'Lan' })).toEqual({ text: 'NV00002', online: false });
+    expect(bookedByLabel({ channel: 'pickup', bookedByCode: '', bookedByName: 'Hùng' })).toEqual({ text: 'Hùng', online: false });
+    expect(bookedByLabel({ channel: 'online', bookedByCode: '', bookedByName: '' })).toEqual({ text: '', online: false });
+  });
+});
+
+describe('onlinePendingNote', () => {
+  it('nêu hạn giữ chỗ khi có và luôn nói nhân viên chỉ bán được', () => {
+    expect(onlinePendingNote({ holdExpiresAt: 1 }, () => '10:15')).toContain('Hạn giữ chỗ đến 10:15');
+    expect(onlinePendingNote({ holdExpiresAt: null }, () => '')).not.toContain('Hạn giữ chỗ');
+    expect(onlinePendingNote({ holdExpiresAt: null }, () => '')).toContain('chỉ bán được');
   });
 });

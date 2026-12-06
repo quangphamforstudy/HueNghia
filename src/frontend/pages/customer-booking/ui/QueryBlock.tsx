@@ -12,7 +12,7 @@ export function QueryBlock<T>({
   state: QueryState<T> & { reload: () => void };
   children: (data: T) => ReactNode;
   empty?: (data: T) => boolean;
-  emptyText?: string;
+  emptyText?: string | ((data: T) => string);
 }) {
   if (state.status === 'loading')
     return (
@@ -30,6 +30,6 @@ export function QueryBlock<T>({
         </button>
       </div>
     );
-  if (empty?.(state.data)) return <div className={s.state}>{emptyText ?? 'Không có dữ liệu.'}</div>;
+  if (empty?.(state.data)) return <div className={s.state}>{(typeof emptyText === 'function' ? emptyText(state.data) : emptyText) ?? 'Không có dữ liệu.'}</div>;
   return <>{children(state.data)}</>;
 }

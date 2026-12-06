@@ -34,6 +34,8 @@ export interface Trip extends TripAudit {
   layoutId: number | null;
   name: string;
   note: string;
+  /** Thời lượng chạy dự kiến (phút, 1–7200); null = chưa nhập — trang khách ẩn giờ đến. */
+  durationMin: number | null;
   status: TripStatus;
   vehicleId: number | null;
   driverId: number | null;
@@ -78,6 +80,7 @@ export interface TripTemplate extends TripAudit {
   vehicleTypeId: number;
   name: string;
   note: string;
+  durationMin: number | null;
   isActive: boolean;
   pickupStationIds: number[];
 }
@@ -104,6 +107,8 @@ export interface TripPlanInput {
   vehicleTypeId: number | null;
   name: string;
   note: string;
+  /** Thời lượng chạy dự kiến (phút); null = không nhập. */
+  durationMin: number | null;
   pickupStationIds: number[];
 }
 

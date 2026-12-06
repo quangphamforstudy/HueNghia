@@ -4,7 +4,29 @@
 import type { Ticket } from '@prisma/client';
 import type { Db } from '../prisma.service';
 import type { AuthCtx } from './auth';
+import { conflict } from './api-error';
 import { departAt, netPaid, splitByMethod, ticketNoOf } from './booking-rules';
+
+/** R14: vé online đang chờ khách thanh toán (hold, còn hạn giữ) — nhân viên không sửa / hủy / chuyển; hết hạn thì job tự thu hồi. */
+export function onlineHoldGuard(ts: { channel: string; status: string; hold_expires_at: Date | null }[]) {
+  if (ts.some((t) => t.channel === 'online' && t.status === 'hold' && t.hold_expires_at != null && t.hold_expires_at.getTime() > Date.now())) {
+    throw conflict('ONLINE_HOLD', 'Vé đang chờ khách thanh toán online, chưa sửa / hủy / chuyển được. Đợi khách trả tiền hoặc hết hạn giữ chỗ.');
+  }
+}
+
+/**
+ * Nhân viên bán (thu tiền tại quầy) xong vé online đang chờ: nếu đơn không còn vé hold thì đơn thành `paid`, các lần thanh toán VNPAY còn mở bị hủy.
+ * Tiền VNPAY về muộn sau đó đi đường "thu trùng → hoàn tiền" (online.ts applyResult). Khóa đơn TRƯỚC khi khóa vé (thứ tự khóa: đơn → giao dịch → vé → ghế).
+ */
+export async function lockOnlineOrder(tx: Db, orderId: bigint) {
+  await tx.$queryRaw`SELECT id FROM payment_orders WHERE id = ${orderId} FOR UPDATE`;
+}
+export async function settleOnlineOrderAtCounter(tx: Db, orderId: bigint) {
+  const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM tickets WHERE payment_order_id = ${orderId} AND status = 'hold'`;
+  if (n > 0) return;
+  const done = await tx.$executeRaw`UPDATE payment_orders SET status = 'paid', paid_at = now(), closed_at = now() WHERE id = ${orderId} AND status = 'awaiting_payment'`;
+  if (done > 0) await tx.$executeRaw`UPDATE payment_transactions SET status = 'cancelled', checkout_url = NULL WHERE payment_order_id = ${orderId} AND status IN ('created', 'pending')`;
+}
 
 export interface Actor {
   ctx: AuthCtx;
@@ -77,7 +99,7 @@ export async function snapshotTicket(tx: Db, a: Actor, ticketId: bigint, event: 
   const trip = await tx.trip.findUniqueOrThrow({ where: { id: t.trip_id } });
   const vehicle = trip.vehicle_id == null ? null : await tx.vehicle.findUnique({ where: { id: trip.vehicle_id }, select: { plate: true } });
   const route = trip.route_id == null ? null : await tx.route.findUnique({ where: { id: trip.route_id }, select: { label: true } });
-  const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, pax_order: _po, ...rest } = t as Ticket;
+  const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, pax_order: _po, payment_order_id: _pi, ...rest } = t as Ticket;
   const snap = { ...rest, seat_codes: seats.map((s) => s.seat_code).join(','), seat_count: seats.length, sub_seat_count: seats.filter((s) => s.floor_type === 'sub').length, total_amount: t.unit_price * seats.length, paid_amount: netPaid(pays) };
   const changed = prev ? CHANGE_KEYS.filter((k) => String((snap as Record<string, unknown>)[k] ?? '') !== String((prev as Record<string, unknown>)[k] ?? '')) : [];
   await tx.ticketHistory.create({

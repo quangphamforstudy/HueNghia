@@ -52,12 +52,12 @@ export function CustomerHomePage() {
 
       <div className={s.container}>
         <div className={s.searchSlot}>
-          {regions.status === 'success' ? (
-            regions.data.length >= 2 ? (
-              <TripSearchForm regions={regions.data} onSubmit={go} />
-            ) : (
-              <p className={s.note}>Hiện chưa có tuyến nào mở bán. Vui lòng gọi hotline để được hỗ trợ.</p>
-            )
+          {regions.status === 'loading' || (regions.status === 'success' && regions.data.length >= 2) ? (
+            // Form hiện ngay cả lúc đang tải (ô chọn tạm rỗng): có chỗ sẵn nên các khối phía dưới không bị đẩy xuống khi tải xong (CLS).
+            // Đổi `key` khi tải xong để form lấy tỉnh đầu tiên / thứ hai làm mặc định.
+            <TripSearchForm key={regions.status} regions={regions.status === 'success' ? regions.data : []} onSubmit={go} />
+          ) : regions.status === 'success' ? (
+            <p className={s.note}>Hiện chưa có tuyến nào mở bán. Vui lòng gọi hotline để được hỗ trợ.</p>
           ) : regions.status === 'error' ? (
             <div className={s.note} role="alert">
               {regions.message}{' '}
@@ -65,11 +65,7 @@ export function CustomerHomePage() {
                 Thử lại
               </button>
             </div>
-          ) : (
-            <p className={s.note} role="status">
-              Đang tải danh sách điểm đi, điểm đến…
-            </p>
-          )}
+          ) : null}
         </div>
       </div>
 

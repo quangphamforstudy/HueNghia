@@ -84,7 +84,7 @@ export async function seedClosing(prisma: PrismaClient, rootId: string) {
     for (const p of pays) await tx.ticketPayment.create({ data: { ticket_id: t.id, ...p, method: o.method ?? 'Tiền mặt', station_id: o.by.station, created_by: o.by.id, paid_at: o.when, reopen_event_id: o.reopenId ?? null } });
     const cur = await tx.ticket.findUniqueOrThrow({ where: { id: t.id } });
     const route = trip.route_id == null ? null : await tx.route.findUnique({ where: { id: trip.route_id }, select: { label: true } });
-    const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, ...snap } = cur;
+    const { id: _id, created_at: _c, updated_at: _u, hold_expires_at: _h, booked_at: _ba, booked_origin_id: _bo, sold_origin_id: _so, pax_order: _po, payment_order_id: _pi, ...snap } = cur;
     await tx.ticketHistory.create({
       data: {
         ...snap, ticket_id: t.id, version_no: 1, event_type: 'migrated', seat_codes: seat.seat_code, seat_count: 1, sub_seat_count: 0, total_amount: o.price, paid_amount: pays.reduce((a, p) => a + p.amount, 0),

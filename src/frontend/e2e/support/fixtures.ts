@@ -73,7 +73,7 @@ export function employee(
     note: null,
     created_at: null,
     user_id: opts.userId ?? null,
-    username: null,
+    username: opts.userId ?? null, // khớp dữ liệu thật: nhân viên có tài khoản thì kèm tên đăng nhập (fixture session đặt username = userId)
     // Trạm chính luôn có dòng employee_stations (ERD) — thiếu thì form coi là đã đổi trạm.
     station_ids: opts.stationIds ?? (primary ? [primary] : []),
     primary_station_id: primary,

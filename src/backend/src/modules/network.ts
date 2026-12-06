@@ -201,6 +201,17 @@ export class StationsService {
     }));
   }
 
+  /** C31: số nhân viên CHƯA nghỉ việc đang làm ở từng trạm (trạm gán lẻ + trạm thuộc khu vực đang gán) — màn Trạm xe dùng để chặn xóa / tắt, khỏi tải cả danh sách nhân viên. */
+  async staffCounts() {
+    const rows = await this.db.$queryRaw<{ station_id: bigint; working_count: number }[]>`
+      SELECT s.id AS station_id, count(e.id)::int AS working_count FROM stations s
+      LEFT JOIN employees e ON e.status_code <> 'left' AND (
+        EXISTS (SELECT 1 FROM employee_stations es WHERE es.employee_id = e.id AND es.station_id = s.id AND es.valid_to IS NULL)
+        OR EXISTS (SELECT 1 FROM employee_scope_regions r WHERE r.employee_id = e.id AND r.region_id = s.region_id AND r.valid_to IS NULL))
+      WHERE NOT s.is_system GROUP BY s.id ORDER BY s.id`;
+    return rows.map((r) => ({ station_id: Number(r.station_id), working_count: r.working_count }));
+  }
+
   // Danh sách trạm xe theo thứ tự hiển thị, kèm dữ liệu liên quan để frontend hiển thị.
   async list() {
     return this.view(this.db, await this.db.station.findMany({ where: { is_system: false }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] }));
@@ -820,6 +831,8 @@ export class NetworkController {
 
   @RequirePermission(...SCREEN, ...TRIP_SCREEN) @Get('stations')
   listStations() { return this.stations.list(); }
+  @RequirePermission('manage_stations') @Get('stations/staff-counts')
+  staffCounts() { return this.stations.staffCounts(); }
   @RequirePermission('manage_stations') @Post('stations')
   createStation(@Auth() ctx: AuthCtx, @Body() b: StationBody) { return this.stations.create(ctx, b); }
   @RequirePermission('manage_stations') @Patch('stations/:id')

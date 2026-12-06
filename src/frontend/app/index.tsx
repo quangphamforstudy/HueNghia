@@ -5,6 +5,7 @@ import { loadAccountMock } from '@/entities/account';
 import { loadAccountingMock } from '@/entities/accounting';
 import { loadAuthLogMock } from '@/entities/activity-log';
 import { loadCustomerMock } from '@/entities/customer';
+import { loadCustomerAccountMock } from '@/entities/customer-account';
 import { loadAgentMock } from '@/entities/agent';
 import { loadClosingMock } from '@/entities/closing';
 import { loadNetworkMock } from '@/entities/network';
@@ -21,6 +22,7 @@ import { loadStaffMocks } from '@/entities/staff';
 import { queryClient, setRequestInterceptor } from '@/shared/api';
 import type { RequestInterceptor } from '@/shared/api';
 import { DEV_MOCK_DATA } from '@/shared/config';
+import { IdleWarning } from '@/features/session-idle-warning';
 import { bulkAdapter } from './mockBulk';
 import { SessionBootstrap } from './providers/SessionBootstrap';
 import { AppRouter } from './router/AppRouter';
@@ -35,7 +37,7 @@ if (!container) throw new Error('Không tìm thấy phần tử #root trong inde
 // Backend đã có đủ API cho các phần trên (src/backend/src/modules: network, employees, employee-types, users) — chạy cùng backend thì tắt cờ.
 async function installDevMocks(): Promise<void> {
   if (!DEV_MOCK_DATA) return;
-  const [network, pricing, trip, transship, ticket, closing, transport, staff, account, agent, accounting, authLog, customer, tripHistory, parking, storefront, recruitment] = await Promise.all([
+  const [network, pricing, trip, transship, ticket, closing, transport, staff, account, agent, accounting, authLog, customer, customerAccount, tripHistory, parking, storefront, recruitment] = await Promise.all([
     loadNetworkMock(),
     loadPricingMock(),
     loadTripMock(),
@@ -49,6 +51,7 @@ async function installDevMocks(): Promise<void> {
     loadAccountingMock(),
     loadAuthLogMock(),
     loadCustomerMock(),
+    loadCustomerAccountMock(),
     loadTripHistoryMock(),
     loadParkingMock(),
     loadStorefrontMock(),
@@ -69,6 +72,7 @@ async function installDevMocks(): Promise<void> {
     accounting.handleAccountingMock,
     authLog.handleAuthLogMock,
     customer.handleCustomerMock,
+    customerAccount.handleCustomerAccountMock,
     tripHistory.handleTripHistoryMock,
     parking.handleParkingMock,
     storefront.handleStorefrontMock,
@@ -94,6 +98,7 @@ void installDevMocks()
         <QueryClientProvider client={queryClient}>
           <SessionBootstrap>
             <AppRouter />
+            <IdleWarning />
           </SessionBootstrap>
         </QueryClientProvider>
       </StrictMode>,

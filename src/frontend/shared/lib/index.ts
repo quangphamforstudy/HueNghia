@@ -5,6 +5,7 @@ export { DEFAULT_PAGE_SIZE, paginate, usePaged } from './usePaged';
 export { useServerPaged } from './useServerPaged';
 export { useDebounced } from './useDebounced';
 export { useNow } from './useNow';
+export { isValidPhone, normalizePhone, PHONE_FORMAT_MESSAGE } from './phone';
 export { departAtMs, isPastDepartTime, NOT_DEPARTED_LABEL, TRIP_OVERDUE_MS } from './tripTime';
 export { useUrlKeyword } from './useUrlKeyword';
 export { dongToThousandText, thousandTextToDong } from './thousands';

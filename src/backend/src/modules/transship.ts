@@ -9,7 +9,7 @@ import type { Prisma } from '@prisma/client';
 import { Db, PrismaService } from '../prisma.service';
 import { conflict, forbidden, invalid, notFound } from '../common/api-error';
 import { Auth, AuthCtx, AnyStaff } from '../common/auth';
-import { NotifyChangeInterceptor } from './realtime';
+import { NotifyChangeInterceptor } from '../common/realtime';
 import { visibleStationIds } from '../common/hr-access';
 import { IdPipe } from '../common/id.pipe';
 import { blankToNull, parseDate } from '../common/rules';
@@ -282,6 +282,7 @@ export class TransshipService {
       const dropoff = mine.find((a) => a.leg === 'dropoff');
       // TC-16 b: vé đã hủy chỉ còn hiện khi còn chặng có tài xế chưa xong
       if (t.status === 'cancelled' && !mine.some((a) => a.driver_id != null && a.status !== 'done')) continue;
+      if (t.channel === 'online' && t.status === 'hold') continue; // đơn web chưa thanh toán: chưa điều xe, chờ thanh toán xong mới hiện (còn giữ chỗ 15 phút, có thể hết hạn)
       const isTransship = t.guest_type === 'Trung chuyển';
       const hasDropoff = !!t.dropoff_address?.trim();
       if (!isTransship && !hasDropoff && !pr) continue; // không có việc cho tài xế (địa chỉ trả rỗng)
@@ -540,10 +541,14 @@ export class TransshipService {
         else seats.push(await tx.tripSeat.create({ data: { trip_id: trip.id, seat_code: c, floor_type: base.floor_type, is_hidden: true, is_extra: true, price: 0 }, select: { id: true } }));
       }
       // Giữ ghế tạm (realtime): ghế người KHÁC đang giữ chưa hết hạn thì từ chối; còn lại xóa dòng giữ khi gán.
-      const [held] = await tx.$queryRaw<{ seat_code: string; user_name: string }[]>`
-        SELECT seat_code, user_name FROM seat_holds WHERE trip_id = ${trip.id} AND seat_code = ANY(${codes}::text[]) AND user_id <> ${a.userId}::uuid AND expires_at > now() LIMIT 1`;
-      if (held) throw conflict('SEAT_HELD', `Ghế ${held.seat_code} đang được ${held.user_name} chọn — chọn ghế khác.`);
-      await tx.$executeRaw`DELETE FROM seat_holds WHERE trip_id = ${trip.id} AND seat_code = ANY(${codes}::text[])`;
+      // Khách online chọn tạm theo CHẶNG (C32): chỉ chặn khi chặng khách chồng chặng đang được chọn.
+      const live = await tx.$queryRaw<{ seat_code: string; user_name: string; holder_type: string; from_station_id: bigint | null; to_station_id: bigint | null }[]>`
+        SELECT seat_code, user_name, holder_type, from_station_id, to_station_id FROM seat_holds
+        WHERE trip_id = ${trip.id} AND seat_code = ANY(${codes}::text[]) AND user_id IS DISTINCT FROM ${a.userId}::uuid AND expires_at > now() ORDER BY id`;
+      for (const h of live) {
+        if (h.holder_type === 'staff' || segOverlap(want, segOf(stops, num(h.from_station_id), num(h.to_station_id)))) throw conflict('SEAT_HELD', `Ghế ${h.seat_code} đang được ${h.user_name} chọn — chọn ghế khác.`);
+      }
+      await tx.$executeRaw`DELETE FROM seat_holds WHERE trip_id = ${trip.id} AND seat_code = ANY(${codes}::text[]) AND (holder_type = 'staff' OR expires_at <= now())`;
 
       const [fromSt, toSt] = await Promise.all([tx.station.findUniqueOrThrow({ where: { id: pr.from_station_id } }), tx.station.findUniqueOrThrow({ where: { id: pr.to_station_id } })]);
       // C29: địa chỉ đón trùng tên một điểm dừng đang hoạt động của trạm đi thì lưu luôn khóa ngoại (thống kê Khu vực hay rước khách).

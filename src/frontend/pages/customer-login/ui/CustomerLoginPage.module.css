@@ -1,0 +1,49 @@
+.page {
+  padding: 28px 0 40px;
+}
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.head {
+  max-width: 440px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+.head h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 800;
+}
+.head p {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+.error {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 16px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  text-align: center;
+}
+.error p {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.retry {
+  min-height: 40px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

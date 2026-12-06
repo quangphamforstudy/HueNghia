@@ -55,6 +55,18 @@ export async function mockApi(
     const mode = modes.get(path) ?? 'ok';
     if (mode === 'hold') return void heldReads.push({ route, body: data[path] });
     if (mode === 'fail') return route.fulfill(json(500, { error: { code: 'INTERNAL', message: 'Máy chủ lỗi.' } }));
+    // Danh sách nhân viên phân trang như backend thật (GET /admin/employees?limit&offset&q): lọc theo q, cắt trang, header X-Total-Count.
+    if (path === '/admin/employees' && Array.isArray(data[path])) {
+      const params = new URL(req.url()).searchParams;
+      const q = (params.get('q') ?? '').trim().toLowerCase();
+      const hit = (e: Record<string, unknown>) => [e.employee_code, e.full_name, e.phone_number, e.username].some((v) => typeof v === 'string' && v.toLowerCase().includes(q));
+      const matched = (data[path] as Record<string, unknown>[]).filter((e) => !q || hit(e));
+      if (params.has('limit') || q) {
+        const limit = Number(params.get('limit') ?? matched.length);
+        const offset = Number(params.get('offset') ?? 0);
+        return route.fulfill({ ...json(200, matched.slice(offset, offset + limit)), headers: { 'X-Total-Count': String(matched.length) } });
+      }
+    }
     return route.fulfill(json(200, data[path]));
   });
 

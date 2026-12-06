@@ -344,7 +344,12 @@ export function handleTripMock(path: string, method: string, body: unknown): unk
   }
   if (!m[2] && method === 'PATCH') {
     if (row.status !== 'open') throw err(409, 'TRIP_LOCKED', 'Phơi đã khởi hành / đã hủy — không sửa được.');
-    if ('direction_id' in b && b.direction_id !== row.direction_id) throw bad('Không đổi được hướng của phơi đã tạo.');
+    // Đổi hướng được (form chỉ cho chọn hướng chứa hướng cũ, có vé thì cùng tỉnh đến — canSwitchDirection). Mock không có dữ liệu hướng
+    // nên không kiểm lại lộ trình (backend: 422 DIRECTION_LOCKED); chỉ giữ ràng buộc phơi đã có vé: trạm đi cũ phải còn trong chuyến.
+    if ('direction_id' in b && b.direction_id !== row.direction_id && Number(row.seat_empty) < Number(row.seat_total)) {
+      const keep = [b.from_station_id ?? row.from_station_id, ...((b.pickup_station_ids ?? row.pickup_station_ids) as number[])];
+      if (!keep.includes(row.from_station_id as number)) throw err(409, 'TRIP_HAS_TICKETS', 'Phơi đã có vé — trạm đi cũ phải giữ lại làm trạm nhận thêm khi đổi hướng.');
+    }
     const next = normTime({ ...row, ...pick(b, [...PLAN, ...CREW, 'depart_date']) });
     checkTrip(next);
     Object.assign(row, next);

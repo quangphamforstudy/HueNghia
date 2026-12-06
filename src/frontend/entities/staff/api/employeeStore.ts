@@ -139,7 +139,12 @@ export function handleEmployeeRequest(path: string, method: string, body: unknow
   const b = (body ?? {}) as Row;
   if (method === 'GET') {
     if (path === '/admin/employment-statuses') return clone(STATUSES);
-    if (path === '/admin/employees') return clone(employees);
+    if (path === '/admin/employees' || path.startsWith('/admin/employees?')) {
+      // Giống backend: `q` lọc theo mã / tên / SĐT / tài khoản; limit / offset do staffApi.listEmployeesPage cắt khi không có header tổng số.
+      const q = (new URLSearchParams(path.split('?')[1] ?? '').get('q') ?? '').trim().toLowerCase();
+      const hit = (e: Row) => [e.employee_code, e.full_name, e.phone_number, e.username].some((v) => typeof v === 'string' && v.toLowerCase().includes(q));
+      return clone(q ? employees.filter(hit) : employees);
+    }
     const one = /^\/admin\/employees\/(\d+)$/.exec(path); // A4: GET theo id
     if (one) {
       const row = employees.find((e) => e.id === Number(one[1]));

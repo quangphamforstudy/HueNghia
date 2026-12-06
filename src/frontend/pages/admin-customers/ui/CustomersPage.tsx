@@ -6,13 +6,15 @@ import { useQuery } from '@/shared/api';
 import type { QueryState } from '@/shared/api';
 import { formatMoney, useDebounced, usePaged, useServerPaged } from '@/shared/lib';
 import { ak, cx, FilterField, Note, RowMenu, SectionBlock, StateRows, SubTabs, TableFooter, Toolbar, ToolbarActions, DateInput } from '@/shared/ui';
+import { CustomerAccountsTab } from './CustomerAccountsTab';
 import { CustomerDetailModal } from './CustomerDetailModal';
 
-type Tab = 'list' | 'frequent' | 'pickup';
+type Tab = 'list' | 'frequent' | 'accounts' | 'pickup';
 
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: 'list', label: 'Danh sách khách hàng' },
   { key: 'frequent', label: 'Khách thường xuyên' },
+  { key: 'accounts', label: 'Tài khoản khách' },
   { key: 'pickup', label: 'Khu vực hay rước khách' },
 ];
 const PAGE_SIZES = [25, 50, 100];
@@ -33,10 +35,10 @@ function CustomerListTab({ sort }: { sort: CustomerSort }) {
   const q = useDebounced(search);
   const ps = useServerPaged(JSON.stringify([q, sort]));
   const minTrips = frequent ? LOYAL_MIN_TRIPS : 0;
-  const res = useQuery(customerQueries.customers({ q, sort, minTrips }, ps));
+  const res = useQuery(customerQueries.customers({ q, sort, minTrips, account: 'all' }, ps));
   const items = res.status === 'success' ? res.data.items : [];
   const total = res.status === 'success' ? res.data.total : 0;
-  const cols = 13;
+  const cols = 11;
   return (
     <>
       <Toolbar even>
@@ -74,9 +76,7 @@ function CustomerListTab({ sort }: { sort: CustomerSort }) {
               <th className={ak.colNumber}>Vé đã bán</th>
               <th className={ak.colNumber}>Vé đã đặt</th>
               <th className={ak.colNumber}>Vé đã hủy</th>
-              <th className={ak.colNumber}>Ghế đã bán</th>
               <th className={ak.colNumber}>Tiền vé đã bán</th>
-              <th className={ak.colNumber}>Ghế đã hủy</th>
               <th className={ak.rowActions} aria-label="Thao tác" />
             </tr>
           </thead>
@@ -120,9 +120,7 @@ function CustomerListTab({ sort }: { sort: CustomerSort }) {
                   <td className={cx(ak.num, ak.colNumber)}>{c.soldTicketsCount}</td>
                   <td className={cx(ak.num, ak.colNumber)}>{c.bookedTicketsCount}</td>
                   <td className={cx(ak.num, ak.colNumber)}>{c.cancelledTicketsCount}</td>
-                  <td className={cx(ak.num, ak.colNumber)}>{c.soldSeatsCount}</td>
                   <td className={cx(ak.num, ak.colNumber)}>{formatMoney(c.soldAmount)}</td>
-                  <td className={cx(ak.num, ak.colNumber)}>{c.cancelledSeatsCount}</td>
                   <td className={ak.rowActions}>
                     <RowMenu label="Thao tác" items={[{ label: 'Xem chi tiết', onClick: () => setViewing(c) }]} />
                   </td>
@@ -238,7 +236,8 @@ function PickupAreasTab() {
 }
 
 /**
- * Quản lý vận tải > Khách hàng — CHỈ ĐỌC (khóa view_customers, Plan/ERD_DatVe): danh sách khách (gán theo SĐT chính), khách thường xuyên và khu vực hay rước khách.
+ * Quản lý vận tải > Khách hàng (khóa view_customers, Plan/ERD_DatVe): danh sách khách (gán theo SĐT chính), khách thường xuyên, tài khoản đặt vé online
+ * (khóa / mở / buộc đặt lại mật khẩu / đổi SĐT cần manage_customer_accounts — BACKEND_TODO C35) và khu vực hay rước khách.
  * Port từ admin-customers.js của source cũ; số liệu do backend tổng hợp từ customer + ticket.
  */
 export function CustomersPage() {
@@ -248,6 +247,7 @@ export function CustomersPage() {
       <SubTabs tabs={TABS} value={tab} onChange={setTab} />
       {tab === 'list' && <CustomerListTab key="list" sort="code" />}
       {tab === 'frequent' && <CustomerListTab key="frequent" sort="trips" />}
+      {tab === 'accounts' && <CustomerAccountsTab key="accounts" />}
       {tab === 'pickup' && <PickupAreasTab key="pickup" />}
     </>
   );

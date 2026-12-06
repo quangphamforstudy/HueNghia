@@ -21,6 +21,7 @@ const toInput = (t: Trip | null): TripInput =>
         vehicleTypeId: t.vehicleTypeId,
         name: t.name,
         note: t.note,
+        durationMin: t.durationMin,
         pickupStationIds: [...t.pickupStationIds],
         vehicleId: t.vehicleId,
         driverId: t.driverId,
@@ -36,6 +37,7 @@ const toInput = (t: Trip | null): TripInput =>
         vehicleTypeId: null,
         name: '',
         note: '',
+        durationMin: null,
         pickupStationIds: [],
         vehicleId: null,
         driverId: null,
@@ -50,6 +52,7 @@ const ORDER: [TripField, string][] = [
   ['departDate', 'trDepartDate'],
   ['departTime', 'trDepartTime'],
   ['vehicleTypeId', 'trVehicleTypeId'],
+  ['durationMin', 'trDurationMin'],
   ['name', 'trName'],
 ];
 

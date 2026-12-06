@@ -1,4 +1,19 @@
-/** Khách hàng — trang Admin > Khách hàng (ERD_DatVe: bảng customer + ticket, khóa view_customers). Chỉ đọc. Thời điểm là epoch ms. */
+/** Khách hàng — trang Admin > Khách hàng (ERD_DatVe: bảng customer + ticket, khóa view_customers). Xem + quản lý tài khoản đăng nhập của khách (C35, khóa manage_customer_accounts). Thời điểm là epoch ms. */
+
+/** none = khách chưa đăng ký tài khoản (chỉ có vé quầy / vé cũ); active = đang dùng được; locked = bị nhân viên khóa. */
+export const ACCOUNT_STATUSES = ['none', 'active', 'locked'] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+/** Tài khoản đăng nhập của khách đặt vé online (BACKEND_TODO C35). */
+export interface CustomerAccountInfo {
+  status: AccountStatus;
+  phoneVerifiedAt: number | null;
+  registeredAt: number | null;
+  lastLoginAt: number | null;
+  /** Lý do khóa (chỉ khi `locked`). */
+  lockedReason: string;
+  lockedAt: number | null;
+}
 
 /** Một khách (customer: gán theo SĐT chính) kèm số liệu suy từ vé hold / sold. */
 export interface Customer {
@@ -18,10 +33,9 @@ export interface Customer {
   soldTicketsCount: number;
   bookedTicketsCount: number;
   cancelledTicketsCount: number;
-  /** Số ghế và tổng tiền của vé ĐÃ BÁN; số ghế đã hủy. */
-  soldSeatsCount: number;
+  /** Tổng tiền của vé ĐÃ BÁN. Chỉ hiện số vé (không hiện số ghế): mỗi ghế là một vé (booking C16) nên số ghế trùng số vé. */
   soldAmount: number;
-  cancelledSeatsCount: number;
+  account: CustomerAccountInfo;
 }
 
 /** Trạng thái vé trong chi tiết khách: đã đặt (hold), đã bán (sold), đã hủy (cancelled). Trạng thái khác (vd đã chuyển) không hiển thị. */
@@ -48,11 +62,15 @@ export interface CustomerDetail extends Customer {
 
 export type CustomerSort = 'code' | 'trips';
 
+/** Lọc theo tài khoản: all = mọi khách; has = đã có tài khoản (đang hoạt động hoặc bị khóa); locked = chỉ tài khoản bị khóa. */
+export type AccountFilter = 'all' | 'has' | 'locked';
+
 export interface CustomerFilters {
   q: string;
   sort: CustomerSort;
   /** Chỉ lấy khách có từ ngần này chuyến trở lên (tab Khách thường xuyên); 0 = không giới hạn. */
   minTrips: number;
+  account: AccountFilter;
 }
 
 /** Khu vực rước khách chọn được từ danh mục (ticket.pickup_stop_id → điểm dừng → trạm). */

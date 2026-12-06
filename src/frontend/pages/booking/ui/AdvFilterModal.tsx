@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { networkQueries } from '@/entities/network';
-import { useSession } from '@/entities/session';
+import { isRootAdmin, useSession } from '@/entities/session';
 import { staffQueries } from '@/entities/staff';
 import { pricingQueries } from '@/entities/pricing';
 import { NO_ADV_FILTER } from '@/entities/ticket';
@@ -45,7 +45,8 @@ export function AdvFilterModal({
 }) {
   const [draft, setDraft] = useState(value);
   const session = useSession();
-  const employeesQ = useQuery(staffQueries.employees());
+  // Phạm vi trạm chỉ cần hồ sơ của chính người đăng nhập — tra riêng, không tải cả danh sách nhân viên (admin gốc không cần tra).
+  const employeesQ = useQuery(staffQueries.myEmployee(!!session && !isRootAdmin(session), session?.user.id ?? '', session?.user.username ?? ''));
   const stationsQ = useQuery(staffQueries.stations());
   const routesQ = useQuery(networkQueries.routes());
   const framesQ = useQuery(pricingQueries.priceFrames());

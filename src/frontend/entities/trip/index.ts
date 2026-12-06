@@ -31,7 +31,7 @@ export {
   tripSinks,
   tripNotDeparted,
 } from './model/lib';
-export { validateTemplate, validateTrip } from './model/validation';
+export { MAX_DURATION_MIN, MIN_DURATION_MIN, validateTemplate, validateTrip } from './model/validation';
 export type { Errors, TripField, TripPlanField } from './model/validation';
 export * as tripApi from './api/tripApi';
 export { tripQueries } from './api/tripQueries';

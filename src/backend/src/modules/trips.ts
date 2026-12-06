@@ -11,7 +11,7 @@ import { ActivityService } from '../common/activity';
 import { Auth, AuthCtx, RequirePermission } from '../common/auth';
 import { IdPipe } from '../common/id.pipe';
 import { BULK_MAX, bulk } from '../common/bulk';
-import { NotifyChangeInterceptor } from './realtime';
+import { NotifyChangeInterceptor } from '../common/realtime';
 import { blankToNull, parseDate } from '../common/rules';
 import {
   CANCEL_REASONS, dateList, fmtTime, packCancelReason, parseTime, directionChangeError, stationRegionError, templateCode, tripCode, tripStatus, tripWindow, unpackCancelReason, sortTripKeys, TRIP_OVERDUE_MS,
@@ -37,6 +37,8 @@ class PlanBody {
   @IsInt() @Min(1) @Max(MAX_ID) vehicle_type_id: number;
   @IsString() @MinLength(1) @MaxLength(200) name: string;
   @IsOptional() @IsString() @MaxLength(1000) note?: string | null;
+  /** Thời lượng ước tính (phút) cho trang khách; null / bỏ trống = chưa nhập. */
+  @IsOptional() @IsInt() @Min(1) @Max(7200) duration_min?: number | null;
   @IsArray() @ArrayMaxSize(100) @IsInt({ each: true }) @Min(1, { each: true }) @Max(MAX_ID, { each: true }) pickup_station_ids: number[];
 }
 // Body gán xe / tài xế / phụ xe cho phơi.
@@ -118,7 +120,7 @@ async function views(db: Db, rows: TripRow[]) {
   }
   const base = (t: TripRow) => ({
     id: Number(t.id), direction_id: Number(t.direction_id), route_id: num(t.route_id) ?? fallback.get(t.direction_id) ?? 0, from_station_id: Number(t.from_station_id),
-    to_station_id: Number(t.to_station_id), depart_time: fmtTime(t.departure_time), vehicle_type_id: Number(t.vehicle_type_id), name: t.name, note: t.note,
+    to_station_id: Number(t.to_station_id), depart_time: fmtTime(t.departure_time), vehicle_type_id: Number(t.vehicle_type_id), name: t.name, note: t.note, duration_min: t.duration_min,
     pickup_station_ids: t.pickups.map((p) => Number(p.station_id)),
   });
 
@@ -338,7 +340,7 @@ export class TripsService {
       const t = await tx.trip.create({
         data: {
           name: p.name, trip_date: date, departure_time: p.time, direction_id: p.dir.id, route_id: BigInt(b.route_id), from_station_id: BigInt(b.from_station_id), to_station_id: BigInt(b.to_station_id),
-          vehicle_type_id: BigInt(b.vehicle_type_id), base_price: price, vehicle_id: big(crew.vehicle), driver_id: big(crew.driver), helper_id: big(crew.helper), note: p.note, created_by: ctx.userId,
+          vehicle_type_id: BigInt(b.vehicle_type_id), base_price: price, vehicle_id: big(crew.vehicle), driver_id: big(crew.driver), helper_id: big(crew.helper), note: p.note, duration_min: b.duration_min ?? null, created_by: ctx.userId,
           pickups: { create: p.pickups.map((s, i) => ({ station_id: BigInt(s), seq: i + 1 })) },
           seats: { create: await this.seatRows(tx, b.vehicle_type_id, price) },
         },
@@ -369,7 +371,7 @@ export class TripsService {
         where: { id: cur.id, status: 'open', manifest: { is: null } },
         data: {
           name: p.name, trip_date: date, departure_time: p.time, direction_id: p.dir.id, route_id: BigInt(b.route_id), from_station_id: BigInt(b.from_station_id), to_station_id: BigInt(b.to_station_id),
-          vehicle_type_id: BigInt(b.vehicle_type_id), base_price: price, vehicle_id: big(crew.vehicle), driver_id: big(crew.driver), helper_id: big(crew.helper), note: p.note, updated_at: new Date(), updated_by: ctx.userId,
+          vehicle_type_id: BigInt(b.vehicle_type_id), base_price: price, vehicle_id: big(crew.vehicle), driver_id: big(crew.driver), helper_id: big(crew.helper), note: p.note, duration_min: b.duration_min === undefined ? undefined : b.duration_min, updated_at: new Date(), updated_by: ctx.userId,
         },
       });
       if (r.count === 0) throw this.lockedError({ status: 'departed' });
@@ -465,7 +467,7 @@ export class TripsService {
       const t = await tx.trip.create({
         data: {
           name: p.name, trip_date: new Date(new Date().toISOString().slice(0, 10)), departure_time: p.time, direction_id: p.dir.id, route_id: BigInt(b.route_id), from_station_id: BigInt(b.from_station_id),
-          to_station_id: BigInt(b.to_station_id), vehicle_type_id: BigInt(b.vehicle_type_id), note: p.note, is_template: true, is_active: b.is_active, created_by: ctx.userId,
+          to_station_id: BigInt(b.to_station_id), vehicle_type_id: BigInt(b.vehicle_type_id), note: p.note, duration_min: b.duration_min ?? null, is_template: true, is_active: b.is_active, created_by: ctx.userId,
           pickups: { create: p.pickups.map((s, i) => ({ station_id: BigInt(s), seq: i + 1 })) },
         },
       });
@@ -483,7 +485,7 @@ export class TripsService {
         where: { id: cur.id },
         data: {
           name: p.name, departure_time: p.time, direction_id: p.dir.id, route_id: BigInt(b.route_id), from_station_id: BigInt(b.from_station_id), to_station_id: BigInt(b.to_station_id),
-          vehicle_type_id: BigInt(b.vehicle_type_id), note: p.note, is_active: b.is_active, updated_at: new Date(), updated_by: ctx.userId,
+          vehicle_type_id: BigInt(b.vehicle_type_id), note: p.note, duration_min: b.duration_min === undefined ? undefined : b.duration_min, is_active: b.is_active, updated_at: new Date(), updated_by: ctx.userId,
         },
       });
       await tx.tripPickupStation.deleteMany({ where: { trip_id: cur.id } });
@@ -535,7 +537,7 @@ export class TripsService {
               select: { id: true, template_id: true },
               data: plan.map(({ t, d }) => ({
                 name: t.name, trip_date: new Date(d), departure_time: t.departure_time, direction_id: t.direction_id, route_id: t.route_id, from_station_id: t.from_station_id,
-                to_station_id: t.to_station_id, vehicle_type_id: t.vehicle_type_id, base_price: priceOfTpl.get(t.id) ?? null, note: t.note, template_id: t.id, created_by: ctx.userId,
+                to_station_id: t.to_station_id, vehicle_type_id: t.vehicle_type_id, base_price: priceOfTpl.get(t.id) ?? null, note: t.note, duration_min: t.duration_min, template_id: t.id, created_by: ctx.userId,
               })),
             })
           : [];

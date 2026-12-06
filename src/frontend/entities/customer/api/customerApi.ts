@@ -1,6 +1,7 @@
-import { asRow, asRows, optNum, optStr, optTime, reqId, reqNum, reqStr, reqStrList, request } from '@/shared/api';
+import { asRow, asRows, optNum, optStr, optTime, reqEnum, reqId, reqNum, reqStr, reqStrList, request } from '@/shared/api';
 import type { Row } from '@/shared/api';
-import type { Customer, CustomerDetail, CustomerFilters, CustomerTicket, Paged, PickupAreas } from '../model/types';
+import { ACCOUNT_STATUSES } from '../model/types';
+import type { Customer, CustomerAccountInfo, CustomerDetail, CustomerFilters, CustomerTicket, Paged, PickupAreas } from '../model/types';
 
 /**
  * API Khách hàng — trang Admin > Khách hàng (Plan/ERD_DatVe: customer + ticket, khóa view_customers). HỢP ĐỒNG ĐỀ XUẤT cho backend, chỉ ĐỌC.
@@ -13,11 +14,17 @@ import type { Customer, CustomerDetail, CustomerFilters, CustomerTicket, Paged, 
  *        min_trips (tùy chọn) = chỉ lấy khách có trip_count >= giá trị này; tab Khách thường xuyên gửi 5 (khách thân thiết), khách vãng lai KHÔNG được liệt kê.
  *        total đếm theo bộ lọc này để phân trang đúng.
  *        first_stop → last_stop = cặp trạm đi - trạm đến xuất hiện NHIỀU NHẤT trong vé của khách. first_seen_at / last_seen_at = lần đầu / gần nhất có vé.
- *        Mỗi khách còn có sold_tickets_count, booked_tickets_count, cancelled_tickets_count (số vé), sold_seats_count, sold_amount (vé đã bán),
- *        cancelled_seats_count — frontend chưa cần các trường này thì vẫn đọc được (thiếu = 0).
+ *        Mỗi khách còn có sold_tickets_count, booked_tickets_count, cancelled_tickets_count (số vé), sold_amount (vé đã bán),
+ *        (backend còn trả sold_seats_count, cancelled_seats_count — frontend không dùng vì mỗi ghế là một vé nên trùng số vé; các trường thiếu = 0).
  *   GET /admin/customers/:id
  *        → như một item ở trên + tickets[] (MỌI trạng thái): { ticket_id, ticket_no, status hold|sold|cancelled, trip_name, depart_date, depart_time,
  *        first_stop, last_stop, seat_codes[], total_amount }. Tên các trường của tickets[] là ĐỀ XUẤT — trường nào thiếu thì hiện trống.
+ *        Tài khoản đăng nhập của khách (BACKEND_TODO C35): mỗi khách có thêm account{ status none|active|locked, phone_verified_at, registered_at, last_login_at,
+ *        locked_reason, locked_at } (thiếu = none). Bộ lọc `account=has|locked` (bỏ trống = mọi khách; `total` đếm theo bộ lọc).
+ *   POST /admin/customers/:id/account/lock { reason }   khóa tài khoản (bắt buộc lý do; thu hồi mọi phiên)  — khóa quyền manage_customer_accounts
+ *   POST /admin/customers/:id/account/unlock             mở khóa
+ *   POST /admin/customers/:id/account/force-reset        thu hồi phiên + vô hiệu mật khẩu; khách dùng "Quên mật khẩu" (OTP Zalo) để đặt lại
+ *   PUT  /admin/customers/:id/phone { phone, reason }    đổi SĐT khi khách mất số (409 PHONE_IN_USE nếu SĐT mới thuộc khách khác)
  *   GET /admin/customers/pickup-areas?from&to
  *        → { matched[{ station_name, stop_name, pickups }], unmatched[{ text, pickups }] }
  *        Thống kê "Khu vực hay rước khách" (ERD_DatVe C29), chỉ tính vé hold / sold có guest_type khác Khách trạm, lọc theo ngày chạy của phơi (from / to, YYYY-MM-DD).
@@ -34,6 +41,18 @@ const qs = (params: Record<string, string | number>) => {
   return s ? `?${s}` : '';
 };
 
+const toAccount = (r: Row): CustomerAccountInfo => {
+  const a = r.account == null ? null : asRow(r.account);
+  return {
+    status: a ? reqEnum(a, 'status', ACCOUNT_STATUSES) : 'none',
+    phoneVerifiedAt: a ? optTime(a, 'phone_verified_at') : null,
+    registeredAt: a ? optTime(a, 'registered_at') : null,
+    lastLoginAt: a ? optTime(a, 'last_login_at') : null,
+    lockedReason: a ? optStr(a, 'locked_reason') : '',
+    lockedAt: a ? optTime(a, 'locked_at') : null,
+  };
+};
+
 const toCustomer = (r: Row): Customer => ({
   id: reqId(r, 'customer_id'),
   code: reqStr(r, 'customer_code'),
@@ -47,9 +66,8 @@ const toCustomer = (r: Row): Customer => ({
   soldTicketsCount: optNum(r, 'sold_tickets_count') ?? 0,
   bookedTicketsCount: optNum(r, 'booked_tickets_count') ?? 0,
   cancelledTicketsCount: optNum(r, 'cancelled_tickets_count') ?? 0,
-  soldSeatsCount: optNum(r, 'sold_seats_count') ?? 0,
   soldAmount: optNum(r, 'sold_amount') ?? 0,
-  cancelledSeatsCount: optNum(r, 'cancelled_seats_count') ?? 0,
+  account: toAccount(r),
 });
 const toTicket = (r: Row): CustomerTicket => ({
   ticketId: String(r.ticket_id ?? ''),
@@ -66,7 +84,7 @@ const toTicket = (r: Row): CustomerTicket => ({
 
 export async function listCustomers(f: CustomerFilters, p: { page: number; pageSize: number }, signal?: AbortSignal): Promise<Paged<Customer>> {
   const r = asRow(
-    await request(`/admin/customers${qs({ q: f.q.trim(), sort: f.sort, min_trips: f.minTrips || '', limit: p.pageSize, offset: (p.page - 1) * p.pageSize })}`, {
+    await request(`/admin/customers${qs({ q: f.q.trim(), sort: f.sort, min_trips: f.minTrips || '', account: f.account === 'all' ? '' : f.account, limit: p.pageSize, offset: (p.page - 1) * p.pageSize })}`, {
       signal,
     }),
   );
@@ -84,4 +102,22 @@ export async function getPickupAreas(from: string, to: string, signal?: AbortSig
     matched: asRows(r.matched ?? []).map((x) => ({ stationName: optStr(x, 'station_name'), stopName: reqStr(x, 'stop_name'), pickups: reqNum(x, 'pickups') })),
     unmatched: asRows(r.unmatched ?? []).map((x) => ({ text: reqStr(x, 'text'), pickups: reqNum(x, 'pickups') })),
   };
+}
+
+const accountPath = (id: string, action: string) => `/admin/customers/${encodeURIComponent(id)}/account/${action}`;
+
+/** Khóa tài khoản đăng nhập của khách; `reason` bắt buộc. */
+export async function lockCustomerAccount(id: string, reason: string): Promise<void> {
+  await request(accountPath(id, 'lock'), { method: 'POST', body: { reason: reason.trim() } });
+}
+export async function unlockCustomerAccount(id: string): Promise<void> {
+  await request(accountPath(id, 'unlock'), { method: 'POST' });
+}
+/** Buộc khách đặt lại mật khẩu: thu hồi mọi phiên, mật khẩu cũ hết dùng được (backend không trả mật khẩu tạm). */
+export async function forceResetCustomerAccount(id: string): Promise<void> {
+  await request(accountPath(id, 'force-reset'), { method: 'POST' });
+}
+/** Đổi SĐT của khách (khách mất số). `phone` đã chuẩn hoá ở nơi gọi. */
+export async function changeCustomerPhone(id: string, phone: string, reason: string): Promise<void> {
+  await request(`/admin/customers/${encodeURIComponent(id)}/phone`, { method: 'PUT', body: { phone, reason: reason.trim() } });
 }

@@ -6,6 +6,10 @@ import {
   layoutRequired,
   SCOPE_LABEL,
   transportApi,
+  amenitiesToText,
+  MAX_AMENITIES,
+  MAX_AMENITY_LENGTH,
+  parseAmenities,
   usableLayout,
   validateVehicleType,
   vehicleTypeDeleteBlock,
@@ -70,10 +74,13 @@ function VehicleTypeModal({
           isCargo: type.isCargo,
           seatCount: type.seatCount,
           defaultLayoutId: usableLayout(type.defaultLayoutId, layouts)?.id ?? null,
+          amenities: type.amenities,
           isActive: type.isActive,
         }
-      : { name: '', description: '', scope: 'line', isPassenger: true, isCargo: true, seatCount: 0, defaultLayoutId: null, isActive: true },
+      : { name: '', description: '', scope: 'line', isPassenger: true, isCargo: true, seatCount: 0, defaultLayoutId: null, amenities: [], isActive: true },
   );
+  // Ô nhập "mỗi dòng một tiện nghi": giữ nguyên chữ đang gõ (kể cả dòng trống), chỉ tách thành danh sách khi lưu.
+  const [amenityText, setAmenityText] = useState(() => amenitiesToText(type?.amenities ?? []));
   const [deleted, setDeleted] = useState(type?.deletedAt != null);
   const [errors, setErrors] = useState<Errors<VehicleTypeField>>({});
   const set = <K extends keyof VehicleTypeInput>(key: K, value: VehicleTypeInput[K]) => {
@@ -90,24 +97,26 @@ function VehicleTypeModal({
     setErrors((e) => ({ ...e, defaultLayoutId: undefined }));
   };
 
-  const save = async () => {
-    if (!type) return transportApi.createVehicleType(form);
+  const save = async (input: VehicleTypeInput) => {
+    if (!type) return transportApi.createVehicleType(input);
     // Radio "Đã xóa" ở form sửa: Có → xoá mềm; Không (khi đang xoá) → khôi phục. Gửi CÙNG yêu cầu với các trường khác
     // (một giao dịch ở backend) — lỗi thì không có gì đổi, tránh trạng thái "đã sửa nhưng chưa xóa".
     const wasDeleted = type.deletedAt !== null;
-    await transportApi.updateVehicleType(type.id, form, deleted === wasDeleted ? undefined : deleted);
+    await transportApi.updateVehicleType(type.id, input, deleted === wasDeleted ? undefined : deleted);
   };
 
   const submit = async () => {
-    const found = validateVehicleType(form);
+    const input = { ...form, amenities: parseAmenities(amenityText) };
+    const found = validateVehicleType(input);
     setErrors(found);
     if (Object.keys(found).length)
       return focusFirstError(found, [
         ['name', 'vcName'],
         ['defaultLayoutId', 'vcLayout'],
         ['seatCount', 'vcSeats'],
+        ['amenities', 'vcAmenities'],
       ]);
-    if (await action.run(save)) {
+    if (await action.run(() => save(input))) {
       showToast('Đã lưu loại xe.');
       onSaved();
     }
@@ -148,6 +157,23 @@ function VehicleTypeModal({
           onChange={(e) => set('description', e.target.value)}
           placeholder="Nhập nội dung mô tả loại xe..."
         />
+      </div>
+      <div className={ak.fld}>
+        <label htmlFor="vcAmenities">Tiện nghi (hiện trên trang đặt vé của khách)</label>
+        <textarea
+          {...fieldA11y('vcAmenities', errors.amenities)}
+          rows={4}
+          value={amenityText}
+          onChange={(e) => {
+            setAmenityText(e.target.value);
+            if (errors.amenities) setErrors((x) => ({ ...x, amenities: undefined }));
+          }}
+          placeholder="Mỗi dòng một tiện nghi: Wifi, Sạc USB, Nước uống..."
+        />
+        <p className={ak.fieldHint}>
+          Tối đa {MAX_AMENITIES} tiện nghi, mỗi mục tối đa {MAX_AMENITY_LENGTH} ký tự. Để trống thì trang khách ẩn dòng tiện nghi.
+        </p>
+        <FieldError id="vcAmenities" error={errors.amenities} />
       </div>
       <div className={ak.fldRow}>
         <div className={ak.fld}>

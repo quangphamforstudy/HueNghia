@@ -16,6 +16,7 @@ model User {
   user_id                String    @id @default(uuid()) @db.Uuid
   employee_id            BigInt?   @unique // NULL chỉ khi is_root (CHECK trong migration)
   is_root                Boolean   @default(false)
+  is_system              Boolean   @default(false) // tài khoản hệ thống (system_online, system_scheduler): khóa vĩnh viễn, không đăng nhập, không phải admin gốc
   display_name           String? // tên hiển thị của admin gốc
   username               String    @unique @db.Citext // ^[a-z0-9._-]{3,32}$ (CHECK)
   password_hash          String
@@ -42,11 +43,13 @@ model User {
   parkingReceived       ParkingTicket[]     @relation("ParkingReceivedBy")
   parkingReturned       ParkingTicket[]     @relation("ParkingReturnedBy")
 
-  ticketsSold     Ticket[]           @relation("TicketSoldBy")
-  ticketsBooked   Ticket[]           @relation("TicketBookedBy")
-  payments        TicketPayment[]
-  cancellations   SeatCancellation[]
-  ticketHistories TicketHistory[]
+  paymentProviders PaymentProvider[]
+  paymentRefunds   PaymentRefund[]
+  ticketsSold      Ticket[]           @relation("TicketSoldBy")
+  ticketsBooked    Ticket[]           @relation("TicketBookedBy")
+  payments         TicketPayment[]
+  cancellations    SeatCancellation[]
+  ticketHistories  TicketHistory[]
 
   @@map("users")
 }
@@ -334,6 +337,8 @@ model Station {
   ticketsTo        Ticket[]             @relation("TicketTo")
   ticketsSelling   Ticket[]             @relation("TicketSelling")
   ticketsBooked    Ticket[]             @relation("TicketBooked")
+  holdsFrom        SeatHold[]           @relation("SeatHoldFrom")
+  holdsTo          SeatHold[]           @relation("SeatHoldTo")
   payments         TicketPayment[]
   histories        TicketHistory[]
 
@@ -354,7 +359,7 @@ model StopStation {
   created_by String?  @db.Uuid
   updated_by String?  @db.Uuid
 
-  station Station  @relation(fields: [station_id], references: [id], onDelete: Cascade)
+  station        Station  @relation(fields: [station_id], references: [id], onDelete: Cascade)
   tickets        Ticket[] @relation("TicketPickupStop")
   dropoffTickets Ticket[] @relation("TicketDropoffStop")
 
@@ -442,7 +447,7 @@ model RouteToStation {
 model RoutePickupStation {
   route_id   BigInt
   station_id BigInt
-  seq        Int     @default(0) // thứ tự xe đi qua (Lộ trình)
+  seq        Int    @default(0) // thứ tự xe đi qua (Lộ trình)
 
   route   Route   @relation(fields: [route_id], references: [id], onDelete: Cascade)
   station Station @relation(fields: [station_id], references: [id])
@@ -566,6 +571,8 @@ model Trip {
   cancellations     SeatCancellation[]
   agentSummaryTrips AgentSummaryTrip[]
   holds             SeatHold[]
+  paymentOrders     PaymentOrder[]
+  seatEvents        SeatEvent[]
 
   @@index([trip_date])
   @@index([template_id])
@@ -574,15 +581,25 @@ model Trip {
 
 /// Giữ ghế tạm vài phút khi nhân viên đang chọn ghế (realtime). Hết hạn xử lý ngay lúc đọc (expires_at <= now()), không có job dọn.
 model SeatHold {
-  trip_id    BigInt
-  seat_code  String
-  user_id    String   @db.Uuid
-  user_name  String
-  expires_at DateTime @db.Timestamptz
+  id               BigInt   @id @default(autoincrement())
+  trip_id          BigInt
+  seat_code        String
+  from_station_id  BigInt? // đầu chặng (khách giữ theo chặng); NULL = nhân viên giữ cả ghế
+  to_station_id    BigInt?
+  holder_type      String   @default("staff") // staff | guest
+  user_id          String?  @db.Uuid
+  guest_session_id BigInt?
+  user_name        String // tên hiện cho người kia xem: tên nhân viên hoặc "Khách online"
+  expires_at       DateTime @db.Timestamptz
+  created_at       DateTime @default(now()) @db.Timestamptz
 
-  trip Trip @relation(fields: [trip_id], references: [id], onDelete: Cascade)
+  trip         Trip          @relation(fields: [trip_id], references: [id], onDelete: Cascade)
+  fromStation  Station?      @relation("SeatHoldFrom", fields: [from_station_id], references: [id], onDelete: Cascade)
+  toStation    Station?      @relation("SeatHoldTo", fields: [to_station_id], references: [id], onDelete: Cascade)
+  guestSession GuestSession? @relation(fields: [guest_session_id], references: [id], onDelete: Cascade)
 
-  @@id([trip_id, seat_code])
+  @@index([trip_id, seat_code])
+  @@index([guest_session_id])
   @@map("seat_holds")
 }
 
@@ -599,19 +616,19 @@ model TripPickupStation {
 }
 
 model TripSeat {
-  id         BigInt  @id @default(autoincrement())
-  trip_id    BigInt
-  seat_code  String
-  floor_type String // down | up | extra | sub (CHECK)
-  is_hidden  Boolean @default(false)
-  price      Int     @default(0)
-  note       String?
-  ticket_id  BigInt? // NULL = ghế trống; FK ghép (ticket_id, trip_id) → tickets(id, trip_id): ghế không trỏ sang vé của phơi khác (ERD_DatVe B1)
-  qr_text    String? // chữ của mã QR trên tờ vé (B31): HN1|JSON|chữ ký, sinh ở common/ticket-qr.ts mỗi lần vé đổi
-  boarded_at DateTime? @db.Timestamptz // quét QR xác nhận lên xe (B36); trigger xóa khi ghế đổi chủ
-  boarded_by String?   @db.Uuid // users.user_id người quét
-  boarded_manual Boolean @default(false) // true = nhân viên bán vé xác nhận tay (C18)
-  is_extra   Boolean @default(false) // nối tuyến (C13): dòng PHỤ cho vé thứ 2.. trên cùng mã ghế; ẩn, luôn có vé, xóa khi vé rời ghế. Dòng gốc: đúng 1 / mã ghế (chỉ mục riêng trip_seats_base_seat_uq)
+  id             BigInt    @id @default(autoincrement())
+  trip_id        BigInt
+  seat_code      String
+  floor_type     String // down | up | extra | sub (CHECK)
+  is_hidden      Boolean   @default(false)
+  price          Int       @default(0)
+  note           String?
+  ticket_id      BigInt? // NULL = ghế trống; FK ghép (ticket_id, trip_id) → tickets(id, trip_id): ghế không trỏ sang vé của phơi khác (ERD_DatVe B1)
+  qr_text        String? // chữ của mã QR trên tờ vé (B31): HN1|JSON|chữ ký, sinh ở common/ticket-qr.ts mỗi lần vé đổi
+  boarded_at     DateTime? @db.Timestamptz // quét QR xác nhận lên xe (B36); trigger xóa khi ghế đổi chủ
+  boarded_by     String?   @db.Uuid // users.user_id người quét
+  boarded_manual Boolean   @default(false) // true = nhân viên bán vé xác nhận tay (C18)
+  is_extra       Boolean   @default(false) // nối tuyến (C13): dòng PHỤ cho vé thứ 2.. trên cùng mã ghế; ẩn, luôn có vé, xóa khi vé rời ghế. Dòng gốc: đúng 1 / mã ghế (chỉ mục riêng trip_seats_base_seat_uq)
 
   trip   Trip    @relation(fields: [trip_id], references: [id], onDelete: Cascade)
   ticket Ticket? @relation(fields: [ticket_id, trip_id], references: [id, trip_id], onDelete: NoAction, onUpdate: NoAction)
@@ -792,8 +809,87 @@ model Customer {
 
   tickets   Ticket[]
   histories TicketHistory[]
+  account   CustomerAccount?
+  orders    PaymentOrder[]
 
   @@map("customers")
+}
+
+/// Tài khoản đăng nhập của khách (C35): gắn customers 1-1; mật khẩu NULL = bị buộc đặt lại.
+model CustomerAccount {
+  id                  BigInt    @id @default(autoincrement())
+  customer_id         BigInt    @unique
+  password_hash       String?
+  phone_verified_at   DateTime  @db.Timestamptz
+  consent_at          DateTime  @db.Timestamptz
+  status              String    @default("active") // active | locked
+  locked_reason       String?
+  locked_at           DateTime? @db.Timestamptz
+  failed_login_count  Int       @default(0)
+  last_login_at       DateTime? @db.Timestamptz
+  password_changed_at DateTime  @default(now()) @db.Timestamptz
+  created_at          DateTime  @default(now()) @db.Timestamptz
+  updated_at          DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  customer Customer          @relation(fields: [customer_id], references: [id])
+  sessions CustomerSession[]
+
+  @@map("customer_accounts")
+}
+
+model CustomerSession {
+  id           BigInt    @id @default(autoincrement())
+  account_id   BigInt
+  token_hash   String    @unique // sha256 hex của mã trong cookie HttpOnly
+  client_ip    String?   @db.Inet
+  created_at   DateTime  @default(now()) @db.Timestamptz
+  last_seen_at DateTime  @default(now()) @db.Timestamptz
+  expires_at   DateTime  @db.Timestamptz
+  revoked_at   DateTime? @db.Timestamptz
+
+  account CustomerAccount @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  @@index([account_id])
+  @@index([expires_at])
+  @@map("customer_sessions")
+}
+
+/// OTP đăng ký / quên mật khẩu; chỉ lưu băm của mã.
+model CustomerOtp {
+  id          BigInt    @id @default(autoincrement())
+  phone       String
+  purpose     String // register | reset
+  code_hash   String
+  expires_at  DateTime  @db.Timestamptz
+  attempts    Int       @default(0)
+  consumed_at DateTime? @db.Timestamptz
+  client_ip   String?   @db.Inet
+  created_at  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([phone, created_at])
+  @@index([client_ip, created_at])
+  @@map("customer_otps")
+}
+
+/// Hàng đợi + nhật ký tin Zalo ZNS (C36); không lưu nội dung OTP.
+model ZaloMessage {
+  id               BigInt    @id @default(autoincrement())
+  kind             String // otp | ticket
+  phone            String
+  payment_order_id BigInt?
+  status           String    @default("pending") // pending | sent | failed
+  resend           Boolean   @default(false)
+  error_code       String?
+  error_text       String?
+  attempts         Int       @default(0)
+  next_attempt_at  DateTime  @default(now()) @db.Timestamptz
+  sent_at          DateTime? @db.Timestamptz
+  created_at       DateTime  @default(now()) @db.Timestamptz
+
+  order PaymentOrder? @relation(fields: [payment_order_id], references: [id], onDelete: SetNull)
+
+  @@index([payment_order_id])
+  @@map("zalo_messages")
 }
 
 /// Cài đặt khoá / giá trị: ticket_require_phone, ticket_require_name, ticket_permission_enforced, ticket_history_retention_years (B26, B29, B33).
@@ -811,8 +907,9 @@ model Ticket {
   trip_id                       BigInt
   ticket_no                     String // SGCD-0001 từ ticket_no_seq; UNIQUE (ticket_no, trip_id) khi hold / sold
   status                        String // hold | sold | cancelled | transferred (CHECK, trigger đường chuyển B2)
-  channel                       String    @default("counter") // counter | pickup | online (online để sau)
-  hold_expires_at               DateTime? @db.Timestamptz // ĐỂ SAU (online)
+  channel                       String    @default("counter") // counter | pickup | online
+  hold_expires_at               DateTime? @db.Timestamptz // vé online chờ thanh toán: hạn giữ chỗ
+  payment_order_id              BigInt? // đơn thanh toán VNPAY của vé online; vé quầy / đại lý = NULL
   group_ticket_id               BigInt? // mã nhóm = id của chính vé đầu nhóm (B30)
   transferred_from_ticket_id    BigInt?
   restored_from_cancellation_id BigInt?
@@ -854,6 +951,7 @@ model Ticket {
   updated_at                    DateTime  @default(now()) @db.Timestamptz
 
   trip            Trip               @relation(fields: [trip_id], references: [id])
+  paymentOrder    PaymentOrder?      @relation(fields: [payment_order_id], references: [id], onDelete: SetNull)
   group           Ticket?            @relation("TicketGroup", fields: [group_ticket_id, trip_id], references: [id, trip_id], onDelete: NoAction, onUpdate: NoAction)
   members         Ticket[]           @relation("TicketGroup")
   transferredFrom Ticket?            @relation("TicketTransfer", fields: [transferred_from_ticket_id], references: [id])
@@ -874,6 +972,7 @@ model Ticket {
   cancellations   SeatCancellation[]
   histories       TicketHistory[]
   reprints        TicketReprint[]
+  seatEvents      SeatEvent[]
   pickupStop      StopStation?       @relation("TicketPickupStop", fields: [pickup_stop_id], references: [id], onDelete: SetNull)
   dropoffStop     StopStation?       @relation("TicketDropoffStop", fields: [dropoff_stop_id], references: [id], onDelete: SetNull)
 
@@ -934,15 +1033,17 @@ model TicketPayment {
   station_id             BigInt
   created_by             String   @db.Uuid
   reopen_event_id        BigInt?
+  payment_txn_id         BigInt? // tiền qua cổng thanh toán: giao dịch đã thu; NULL = thu tại quầy / hoàn offline
   after_sale             Boolean  @default(false) // TRUE chỉ khi ghi SAU giao dịch bán của vé (hoàn sau bán) — kết ca đếm (ERD_KetCa S3)
   paid_at                DateTime @default(now()) @db.Timestamptz
 
-  ticket      Ticket           @relation(fields: [ticket_id], references: [id])
-  counterpart TicketPayment?   @relation("PaymentPair", fields: [counterpart_payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  counterOf   TicketPayment?   @relation("PaymentPair")
-  station     Station          @relation(fields: [station_id], references: [id])
-  createdUser User             @relation(fields: [created_by], references: [user_id])
-  reopenEvent TripReopenEvent? @relation(fields: [reopen_event_id], references: [id])
+  ticket      Ticket              @relation(fields: [ticket_id], references: [id])
+  paymentTxn  PaymentTransaction? @relation(fields: [payment_txn_id], references: [id], onDelete: SetNull)
+  counterpart TicketPayment?      @relation("PaymentPair", fields: [counterpart_payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  counterOf   TicketPayment?      @relation("PaymentPair")
+  station     Station             @relation(fields: [station_id], references: [id])
+  createdUser User                @relation(fields: [created_by], references: [user_id])
+  reopenEvent TripReopenEvent?    @relation(fields: [reopen_event_id], references: [id])
   histories   TicketHistory[]
 
   @@map("ticket_payments")
@@ -1672,8 +1773,8 @@ model ParkingTicket {
   discount_vnd         BigInt?
   total_vnd            BigInt?
 
-  receivedBy User                 @relation("ParkingReceivedBy", fields: [received_by_user_id], references: [user_id])
-  returnedBy User?                @relation("ParkingReturnedBy", fields: [returned_by_user_id], references: [user_id])
+  receivedBy User                @relation("ParkingReceivedBy", fields: [received_by_user_id], references: [user_id])
+  returnedBy User?               @relation("ParkingReturnedBy", fields: [returned_by_user_id], references: [user_id])
   snapshot   TicketRateSnapshot?
 
   @@index([received_at_epoch_ms(sort: Desc)])
@@ -1720,4 +1821,214 @@ model RecruitmentPost {
 
   @@index([status, category, date(sort: Desc)])
   @@map("recruitment_posts")
+}
+
+// ---------- Thanh toán online (Plan/ERD_ThanhToanOnline, C32) ----------
+
+model GuestSession {
+  id                BigInt    @id @default(autoincrement())
+  token_hash        String    @unique // sha256 hex của mã trong cookie HttpOnly; không lưu mã gốc
+  client_ip         String    @db.Inet
+  user_agent_hash   String?
+  captcha_required  Boolean   @default(false)
+  captcha_passed_at DateTime? @db.Timestamptz
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  last_seen_at      DateTime  @default(now()) @db.Timestamptz
+  expires_at        DateTime  @db.Timestamptz
+
+  orders PaymentOrder[]
+  holds  SeatHold[]
+
+  @@index([expires_at])
+  @@index([client_ip, created_at])
+  @@map("guest_sessions")
+}
+
+model PaymentProvider {
+  id                      Int      @id @default(autoincrement()) @db.SmallInt
+  code                    String
+  name                    String
+  environment             String // sandbox | production
+  is_active               Boolean  @default(true)
+  supports_refund         Boolean  @default(true)
+  adapter_key             String
+  api_base_url            String
+  merchant_code           String?
+  return_url              String?
+  ipn_url                 String?
+  signature_algorithm     String
+  request_timeout_seconds Int      @default(15)
+  min_amount_vnd          Int?
+  max_amount_vnd          Int?
+  config                  Json     @default("{}")
+  secret_ref              String // TÊN nhóm biến môi trường chứa khóa, không phải khóa
+  updated_at              DateTime @default(now()) @db.Timestamptz
+  updated_by              String?  @db.Uuid
+  sort_order              Int      @default(0)
+
+  updatedUser  User?                 @relation(fields: [updated_by], references: [user_id])
+  transactions PaymentTransaction[]
+  webhooks     PaymentWebhookEvent[]
+  apiLogs      PaymentApiLog[]
+
+  @@unique([code, environment])
+  @@map("payment_providers")
+}
+
+model PaymentOrder {
+  id               BigInt    @id @default(autoincrement())
+  order_code       String    @unique
+  guest_session_id BigInt
+  trip_id          BigInt
+  contact_phone    String
+  contact_name     String
+  contact_email    String?
+  status           String    @default("awaiting_payment") // awaiting_payment | paid | expired | cancelled | needs_refund | refunded
+  total_amount_vnd BigInt
+  idempotency_key  String
+  client_ip        String    @db.Inet
+  pickup_station_id          BigInt? // điểm đón chính khách chọn (NULL ở đơn cũ)
+  dropoff_station_id         BigInt?
+  shuttle_pickup_station_id  BigInt? // điểm trung chuyển thay điểm đón chính (NULL = không dùng)
+  shuttle_dropoff_station_id BigInt?
+  customer_id      BigInt? // chủ đơn = tài khoản khách đăng nhập (đơn cũ NULL)
+  cancel_reason    String?
+  created_at       DateTime  @default(now()) @db.Timestamptz
+  paid_at          DateTime? @db.Timestamptz
+  closed_at        DateTime? @db.Timestamptz
+
+  guestSession GuestSession         @relation(fields: [guest_session_id], references: [id])
+  trip         Trip                 @relation(fields: [trip_id], references: [id])
+  customer     Customer?            @relation(fields: [customer_id], references: [id])
+  tickets      Ticket[]
+  transactions PaymentTransaction[]
+  zaloMessages ZaloMessage[]
+
+  @@unique([guest_session_id, idempotency_key])
+  @@index([status, created_at])
+  @@index([client_ip, created_at])
+  @@index([trip_id])
+  @@map("payment_orders")
+}
+
+model PaymentTransaction {
+  id                BigInt    @id @default(autoincrement())
+  payment_order_id  BigInt
+  provider_id       Int       @db.SmallInt
+  merchant_ref      String
+  provider_trans_no String?
+  amount_vnd        BigInt
+  status            String    @default("created") // created | pending | succeeded | failed | cancelled | expired
+  disposition       String? // applied_to_order | late_payment | duplicate_payment
+  pay_channel       String?
+  checkout_url      String?
+  expires_at        DateTime  @db.Timestamptz
+  provider_fee_vnd  BigInt?
+  failure_code      String?
+  failure_message   String?
+  return_seen_at    DateTime? @db.Timestamptz
+  last_polled_at    DateTime? @db.Timestamptz
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  confirmed_at      DateTime? @db.Timestamptz
+  settlement_ref    String?
+  settled_at        DateTime? @db.Timestamptz
+
+  order    PaymentOrder          @relation(fields: [payment_order_id], references: [id])
+  provider PaymentProvider       @relation(fields: [provider_id], references: [id])
+  webhooks PaymentWebhookEvent[]
+  apiLogs  PaymentApiLog[]
+  refund   PaymentRefund?
+  payments TicketPayment[]
+
+  @@unique([provider_id, merchant_ref])
+  @@index([status, expires_at])
+  @@index([payment_order_id])
+  @@map("payment_transactions")
+}
+
+model PaymentWebhookEvent {
+  id              BigInt    @id @default(autoincrement())
+  provider_id     Int       @db.SmallInt
+  payment_txn_id  BigInt?
+  event_key       String
+  event_type      String    @default("payment")
+  signature_valid Boolean
+  payload         Json
+  result          String    @default("received") // received | processed | ignored | rejected | error
+  error_text      String?
+  received_at     DateTime  @default(now()) @db.Timestamptz
+  processed_at    DateTime? @db.Timestamptz
+
+  provider PaymentProvider     @relation(fields: [provider_id], references: [id])
+  txn      PaymentTransaction? @relation(fields: [payment_txn_id], references: [id], onDelete: SetNull)
+
+  @@index([provider_id, event_key])
+  @@index([received_at])
+  @@map("payment_webhook_events")
+}
+
+model PaymentRefund {
+  id                  BigInt    @id @default(autoincrement())
+  payment_txn_id      BigInt    @unique
+  amount_vnd          BigInt
+  status              String    @default("requested") // requested | submitted | succeeded | failed | needs_reconciliation
+  origin              String // late_payment | duplicate_payment
+  reason              String
+  merchant_refund_ref String    @unique
+  provider_refund_ref String?
+  requested_by        String    @db.Uuid
+  failure_message     String?
+  requested_at        DateTime  @default(now()) @db.Timestamptz
+  completed_at        DateTime? @db.Timestamptz
+
+  txn         PaymentTransaction @relation(fields: [payment_txn_id], references: [id])
+  requestedBy User               @relation(fields: [requested_by], references: [user_id])
+  apiLogs     PaymentApiLog[]
+
+  @@index([status])
+  @@map("payment_refunds")
+}
+
+model PaymentApiLog {
+  id             BigInt   @id @default(autoincrement())
+  provider_id    Int      @db.SmallInt
+  payment_txn_id BigInt?
+  refund_id      BigInt?
+  operation      String // build_checkout | query_payment | refund
+  http_method    String?
+  http_status    Int?
+  request_body   Json?
+  response_body  Json?
+  duration_ms    Int?
+  result         String // ok | provider_error | timeout | network_error | bad_signature
+  error_text     String?
+  created_at     DateTime @default(now()) @db.Timestamptz
+
+  provider PaymentProvider     @relation(fields: [provider_id], references: [id])
+  txn      PaymentTransaction? @relation(fields: [payment_txn_id], references: [id], onDelete: SetNull)
+  refund   PaymentRefund?      @relation(fields: [refund_id], references: [id], onDelete: SetNull)
+
+  @@index([payment_txn_id])
+  @@index([created_at])
+  @@map("payment_api_logs")
+}
+
+model SeatEvent {
+  id         BigInt   @id @default(autoincrement())
+  trip_id    BigInt
+  seat_code  String
+  from_seq   Int?
+  to_seq     Int?
+  event_type String // pick | unpick | hold | release | sold | expire | cancel | transfer
+  actor_type String // staff | customer | system
+  ticket_id  BigInt?
+  channel    String? // counter | pickup | online
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  trip   Trip    @relation(fields: [trip_id], references: [id], onDelete: Cascade)
+  ticket Ticket? @relation(fields: [ticket_id], references: [id], onDelete: SetNull)
+
+  @@index([trip_id, id])
+  @@index([created_at])
+  @@map("seat_events")
 }

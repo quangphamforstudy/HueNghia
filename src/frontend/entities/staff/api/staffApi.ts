@@ -13,6 +13,7 @@ import {
   reqStr,
   reqStrList,
   request,
+  requestWithHeaders,
 } from '@/shared/api';
 import type { Row } from '@/shared/api';
 import type { Employee, EmployeeInput, EmploymentStatus, Station } from '../model/types';
@@ -69,6 +70,34 @@ export async function listEmploymentStatuses(signal?: AbortSignal): Promise<Empl
  */
 export async function listEmployees(signal?: AbortSignal): Promise<Employee[]> {
   return asRows(await request('/admin/employees', { signal })).map(toEmployee);
+}
+
+/** Một trang nhân viên + tổng số dòng khớp bộ lọc `q`. */
+export interface EmployeePage {
+  items: Employee[];
+  total: number;
+}
+
+/** Đúng 500 = trần `limit` của backend. */
+const MAX_PAGE_SIZE = 500;
+
+/**
+ * GET /admin/employees?limit&offset&q → [nhân viên của trang], header `X-Total-Count` = tổng số dòng khớp `q` (backend trả header khi có `limit` hoặc `q`).
+ * `q` lọc theo mã / tên / SĐT / tài khoản (không phân biệt hoa thường, tối đa 100 ký tự). Phản hồi KHÔNG có header (dữ liệu giả, máy chủ cũ trả hết danh sách)
+ * thì coi là danh sách đầy đủ và cắt trang ở đây — màn không phải phân biệt hai trường hợp.
+ */
+export async function listEmployeesPage(p: { q: string; page: number; pageSize: number }, signal?: AbortSignal): Promise<EmployeePage> {
+  const limit = Math.min(Math.max(1, Math.floor(p.pageSize)), MAX_PAGE_SIZE);
+  const offset = Math.max(0, (Math.floor(p.page) - 1) * limit);
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const q = p.q.trim().slice(0, 100);
+  if (q) params.set('q', q);
+  const { data, headers } = await requestWithHeaders(`/admin/employees?${params}`, { signal });
+  const rows = asRows(data).map(toEmployee);
+  const header = headers.get('X-Total-Count');
+  const total = header == null ? NaN : Number(header);
+  if (Number.isInteger(total) && total >= 0) return { items: rows, total };
+  return { items: rows.slice(offset, offset + limit), total: rows.length };
 }
 
 function employeeBody(e: EmployeeInput) {

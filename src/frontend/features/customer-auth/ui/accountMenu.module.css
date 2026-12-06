@@ -1,0 +1,45 @@
+.menu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-on-dark-muted);
+  white-space: nowrap;
+}
+.name {
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--color-on-dark);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.sep {
+  opacity: 0.5;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-on-dark-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.link:hover:not(:disabled) {
+  color: var(--color-on-dark);
+}
+.link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* Màn hẹp: bỏ tên khách để thanh trên không tràn (tên vẫn ở trang Vé của tôi). */
+@media (max-width: 640px) {
+  .name,
+  .name + .sep {
+    display: none;
+  }
+}

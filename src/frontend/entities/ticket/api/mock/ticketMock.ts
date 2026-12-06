@@ -621,6 +621,10 @@ const asModel = (t: MockTicket): Ticket => {
     createdAt: Date.parse(t.created_at),
     updatedAt: Date.parse(t.updated_at),
     paxOrder: t.pax_order ?? null,
+    channel: 'counter',
+    onlinePending: false,
+    holdExpiresAt: null,
+    paymentOrderId: null,
   };
 };
 const asSeatModel = (s: MockSeat): TripSeat => ({
@@ -831,6 +835,7 @@ function historyRows(q: URLSearchParams) {
         booked_station_name: booker ? STATIONS[booker.station_id] : null,
         sold_by_name: t.status === 'sold' ? t.sold_by_name : null,
         sold_by_code: t.status === 'sold' ? (staffOf(t.sold_by_name)?.code ?? null) : null,
+        channel: 'counter',
         acted_at: t.updated_at,
       };
     })

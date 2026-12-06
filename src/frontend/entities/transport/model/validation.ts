@@ -1,4 +1,4 @@
-import { cleanSeatPrefix, displayLabel, MAX_SEATS_PER_FLOOR, seatPrefix } from './lib';
+import { cleanSeatPrefix, displayLabel, MAX_AMENITIES, MAX_AMENITY_LENGTH, MAX_SEATS_PER_FLOOR, seatPrefix } from './lib';
 import type { SeatNaming } from './lib';
 import type { SeatLayoutInput, VehicleInput, VehicleTypeInput } from './types';
 
@@ -8,7 +8,7 @@ import type { SeatLayoutInput, VehicleInput, VehicleTypeInput } from './types';
  */
 export type Errors<F extends string> = Partial<Record<F, string>>;
 
-export type VehicleTypeField = 'name' | 'kind' | 'seatCount' | 'defaultLayoutId';
+export type VehicleTypeField = 'name' | 'kind' | 'seatCount' | 'defaultLayoutId' | 'amenities';
 
 /** Loại xe tuyến chở khách bắt buộc có sơ đồ ghế mặc định (số chỗ tính từ sơ đồ); xe trung chuyển không bắt buộc. */
 export const layoutRequired = (f: Pick<VehicleTypeInput, 'isPassenger' | 'scope'>) => f.isPassenger && f.scope === 'line';
@@ -21,6 +21,8 @@ export function validateVehicleType(f: VehicleTypeInput): Errors<VehicleTypeFiel
   // Chở khách mà không dùng sơ đồ (xe trung chuyển): số chỗ nhập tay phải là số nguyên từ 1 trở lên — không cho lưu loại xe 0 ghế.
   else if (f.isPassenger && f.defaultLayoutId == null && (!Number.isInteger(f.seatCount) || f.seatCount < 1))
     e.seatCount = 'Nhập số chỗ khách (số nguyên từ 1 trở lên).';
+  if (f.amenities.length > MAX_AMENITIES) e.amenities = `Tối đa ${MAX_AMENITIES} tiện nghi.`;
+  else if (f.amenities.some((a) => a.length > MAX_AMENITY_LENGTH)) e.amenities = `Mỗi tiện nghi tối đa ${MAX_AMENITY_LENGTH} ký tự.`;
   return e;
 }
 

@@ -9,6 +9,58 @@ import { adminApi, login } from './support';
  */
 
 type Api = Awaited<ReturnType<typeof adminApi>>;
+
+/** Chỉ các trường của API thật mà kịch bản này đọc (không phải toàn bộ phản hồi của backend). */
+interface SeatRow {
+  seat_code: string;
+  ticket_id: number | null;
+  is_hidden: boolean;
+  floor_type: string;
+}
+interface TicketRow {
+  ticket_id: number;
+  status: string;
+  paid_amount: number;
+}
+interface CancellationRow {
+  seat_code: string;
+  prev_status: string | null;
+}
+interface SeatMapResponse {
+  seats: SeatRow[];
+  tickets: TicketRow[];
+  cancellations: CancellationRow[];
+}
+interface DirectionRow {
+  id: number;
+  active: boolean;
+  from_region_id: number;
+  to_region_id: number;
+}
+interface RouteRow {
+  id: number;
+  direction_id: number;
+  active: boolean;
+}
+interface StationRow {
+  id: number;
+  name: string;
+  active: boolean;
+  region_id: number;
+}
+interface VehicleTypeRow {
+  id: number;
+  scope: string;
+  is_passenger: boolean;
+  is_active: boolean;
+  deleted_at: string | null;
+  default_layout_id: number | null;
+}
+interface VehicleRow {
+  id: number;
+  is_active: boolean;
+  vehicle_type_id: number;
+}
 const API = process.env.REAL_API ?? 'http://localhost:8091/api';
 let admin: Api;
 let trip: { id: number; depart_date: string };
@@ -55,25 +107,39 @@ const bookViaUi = async (page: Page, codes: string[], o: { phone?: string; name?
   await dlg.getByRole('button', { name: /^Đặt vé$/ }).click();
   return dlg;
 };
-const seatMap = async () => (await admin.get(`booking/trips/${trip.id}/seat-map`)).json();
-const apiSeat = async (code: string) => (await seatMap()).seats.find((s: any) => s.seat_code === code);
+const seatMap = async (): Promise<SeatMapResponse> => (await admin.get(`booking/trips/${trip.id}/seat-map`)).json();
+const apiSeat = async (code: string): Promise<SeatRow> => {
+  const seat = (await seatMap()).seats.find((s) => s.seat_code === code);
+  if (!seat) throw new Error(`Không thấy ghế ${code} trong sơ đồ phơi ${trip.id}`);
+  return seat;
+};
 const info = (o: object = {}) => ({ customer_name: 'Khách API', phone: phone(), phone_extra: [], guest_type: 'Khách trạm', from_station_id: stFrom.id, to_station_id: stTo.id, first_stop: stFrom.name, last_stop: stTo.name, pickup_address: null, dropoff_address: null, has_luggage: false, luggage_note: null, note: null, agent_id: null, unit_price: 250000, is_double_seat: false, zero_price_reason: null, ...o });
 const apiBook = async (code: string, o: object = {}, deposit: object | null = null) => (await admin.post('booking/tickets', { data: { trip_id: trip.id, seat_codes: [code], ...info(o), deposit, rebook: false } })).json();
 const apiSell = async (code: string, o: object = {}) => (await admin.post('booking/tickets/sell', { data: { trip_id: trip.id, seat_codes: [code], ...info(o), payment_method: 'Tiền mặt', rebook: false } })).json();
 
 test.beforeAll(async () => {
   admin = await adminApi();
-  const j = async (p: string) => (await admin.get(p)).json();
-  const [dirs, routes, stations, types, vehicles] = await Promise.all(['directions', 'routes', 'stations', 'vehicle-types', 'vehicles'].map((p) => j('admin/' + p)));
-  const dir = dirs.find((d: any) => d.active && routes.some((x: any) => x.direction_id === d.id && x.active));
-  const route = routes.find((x: any) => x.direction_id === dir.id && x.active);
-  stFrom = stations.find((s: any) => s.active && s.region_id === dir.from_region_id);
-  stTo = stations.find((s: any) => s.active && s.region_id === dir.to_region_id);
-  const type = types.find((t: any) => t.scope === 'line' && t.is_passenger && t.is_active && !t.deleted_at && t.default_layout_id != null);
-  const veh = vehicles.find((v: any) => v.is_active && v.vehicle_type_id === type.id);
+  const j = async <T>(p: string): Promise<T> => (await admin.get(p)).json();
+  const must = <T>(v: T | undefined, what: string): T => {
+    if (v === undefined) throw new Error(`Backend thử nghiệm thiếu dữ liệu nền: ${what}`);
+    return v;
+  };
+  const [dirs, routes, stations, types, vehicles] = await Promise.all([
+    j<DirectionRow[]>('admin/directions'),
+    j<RouteRow[]>('admin/routes'),
+    j<StationRow[]>('admin/stations'),
+    j<VehicleTypeRow[]>('admin/vehicle-types'),
+    j<VehicleRow[]>('admin/vehicles'),
+  ]);
+  const dir = must(dirs.find((d) => d.active && routes.some((x) => x.direction_id === d.id && x.active)), 'hướng đang bật có tuyến đang bật');
+  const route = must(routes.find((x) => x.direction_id === dir.id && x.active), 'tuyến đang bật của hướng đó');
+  stFrom = must(stations.find((s) => s.active && s.region_id === dir.from_region_id), 'trạm đi đang bật');
+  stTo = must(stations.find((s) => s.active && s.region_id === dir.to_region_id), 'trạm đến đang bật');
+  const type = must(types.find((t) => t.scope === 'line' && t.is_passenger && t.is_active && !t.deleted_at && t.default_layout_id != null), 'loại xe tuyến có sơ đồ ghế mặc định');
+  const veh = must(vehicles.find((v) => v.is_active && v.vehicle_type_id === type.id), 'xe đang bật của loại xe đó');
   const date = new Date(Date.now() + (700 + Math.floor(Math.random() * 600)) * 86_400_000).toISOString().slice(0, 10);
   trip = await (await admin.post('admin/trips', { data: { direction_id: dir.id, route_id: route.id, from_station_id: stFrom.id, to_station_id: stTo.id, depart_time: '06:00', vehicle_type_id: type.id, name: `Phơi UI ${sfx}`, note: null, pickup_station_ids: [], depart_date: date, vehicle_id: veh.id, driver_id: null, helper_id: null } })).json();
-  seats = (await seatMap()).seats.filter((s: any) => !s.is_hidden && s.floor_type !== 'extra' && s.floor_type !== 'sub').map((s: any) => s.seat_code);
+  seats = (await seatMap()).seats.filter((s) => !s.is_hidden && s.floor_type !== 'extra' && s.floor_type !== 'sub').map((s) => s.seat_code);
   const mk = async (tag: string, permissions: string[]) => {
     const et = await (await admin.post('admin/employee-types', { data: { name: `ui_${tag} ${sfx}`, requires_license: false, is_active: true, note: null, permissions, grantable_permissions: [] } })).json();
     const e = await (await admin.post('admin/employees', { data: { employee_type_id: et.id, full_name: `UI ${tag} ${sfx}`, phone_number: '0909000000', status_code: 'working', hired_date: '2026-01-01', station_ids: [stFrom.id], primary_station_id: stFrom.id, region_keys: [] } })).json();
@@ -93,7 +159,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   const m = await seatMap();
-  const live = [...new Set<string>(m.seats.filter((s: any) => s.ticket_id).map((s: any) => s.seat_code))];
+  const live = [...new Set<string>(m.seats.filter((s) => s.ticket_id).map((s) => s.seat_code))];
   if (live.length) await admin.post(`booking/trips/${trip.id}/cancel-seats`, { data: { seat_codes: live, reason: 'dọn kịch bản UI' } });
   await admin.post(`admin/trips/${trip.id}/cancel`, { data: { cancel_reason_id: 4, cancel_note: 'dọn kịch bản UI' } });
 });
@@ -174,9 +240,9 @@ test('U4 bán vé trên giao diện: vé đặt có cọc → chọn ghế → B
   await waitLabel(page, code, /đã bán/, 10_000);
   await page.screenshot({ path: 'test-results/bk-u4-2-da-ban.png' });
   const m = await seatMap();
-  const t = m.tickets.find((x: any) => x.ticket_id === v.ticket_id);
-  expect(t.status).toBe('sold');
-  expect(t.paid_amount).toBe(250000);
+  const t = m.tickets.find((x) => x.ticket_id === v.ticket_id);
+  expect(t?.status).toBe('sold');
+  expect(t?.paid_amount).toBe(250000);
   await ctx.close();
 });
 
@@ -200,7 +266,7 @@ test('U5 hủy vé trên giao diện: thiếu lý do báo lỗi; nhập lý do �
   console.log(`U5: A hủy → B thấy trống sau ${ms} ms`);
   await A.page.screenshot({ path: 'test-results/bk-u5-2-da-huy.png' });
   const m = await seatMap();
-  expect(m.cancellations.some((c: any) => c.seat_code === code && c.prev_status === 'sold')).toBeTruthy();
+  expect(m.cancellations.some((c) => c.seat_code === code && c.prev_status === 'sold')).toBeTruthy();
   await A.ctx.close();
   await B.ctx.close();
 });
@@ -340,7 +406,7 @@ test('U11 A đang mở form đặt ghế X: B (API) đặt ghế X bị 409 SEAT
   await dA.getByRole('button', { name: /^Đặt vé$/ }).click();
   await expect(dA).toBeHidden({ timeout: 15_000 });
   await waitLabel(B.page, code, /đã đặt/, 8_000);
-  const owners = (await seatMap()).seats.filter((s: any) => s.seat_code === code && s.ticket_id);
+  const owners = (await seatMap()).seats.filter((s) => s.seat_code === code && s.ticket_id);
   expect(owners.length).toBe(1);
   await B.page.screenshot({ path: 'test-results/bk-u11-B.png' });
   await A.ctx.close();

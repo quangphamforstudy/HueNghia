@@ -14,3 +14,12 @@ describe('describeError — 403 / 404', () => {
     expect(describeError(new ApiError(404, 'ROUTE_NOT_FOUND', 'x', 'Không tìm thấy.'))).toContain('chưa sẵn sàng');
   });
 });
+
+describe('describeError — 401', () => {
+  it('hết phiên → câu chung; sai SĐT / mật khẩu (INVALID_CREDENTIALS) → câu của máy chủ, không báo hết phiên', () => {
+    expect(describeError(new ApiError(401, 'UNAUTHORIZED', 'x', 'Chưa đăng nhập.'))).toContain('hết hạn');
+    expect(describeError(new ApiError(401, null, 'HTTP 401'))).toContain('hết hạn');
+    const msg = 'Số điện thoại hoặc mật khẩu chưa đúng.';
+    expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', msg, msg))).toBe(msg);
+  });
+});

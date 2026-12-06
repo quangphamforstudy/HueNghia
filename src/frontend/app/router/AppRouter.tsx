@@ -14,6 +14,9 @@ import { AdminIndex, GuestOnly, RequireAuth, RequireFullPageAccess, RequirePageA
 const CustomerHomePage = lazy(() => import('@/pages/customer-home').then((m) => ({ default: m.CustomerHomePage })));
 const CustomerBookingPage = lazy(() => import('@/pages/customer-booking').then((m) => ({ default: m.CustomerBookingPage })));
 const CustomerLookupPage = lazy(() => import('@/pages/customer-lookup').then((m) => ({ default: m.CustomerLookupPage })));
+const CustomerLoginPage = lazy(() => import('@/pages/customer-login').then((m) => ({ default: m.CustomerLoginPage })));
+const CustomerOrdersPage = lazy(() => import('@/pages/customer-orders').then((m) => ({ default: m.CustomerOrdersPage })));
+const PaymentResultPage = lazy(() => import('@/pages/customer-payment-result').then((m) => ({ default: m.PaymentResultPage })));
 const BookingPage = lazy(() => import('@/pages/booking').then((m) => ({ default: m.BookingPage })));
 const BoardingScanPage = lazy(() => import('@/pages/boarding-scan').then((m) => ({ default: m.BoardingScanPage })));
 const ShiftPage = lazy(() => import('@/pages/booking-shift').then((m) => ({ default: m.ShiftPage })));
@@ -22,11 +25,13 @@ const CustomerSearchPage = lazy(() => import('@/pages/booking').then((m) => ({ d
 const StaffConfigPage = lazy(() => import('@/pages/admin-staff-config').then((m) => ({ default: m.StaffConfigPage })));
 const StaffPage = lazy(() => import('@/pages/admin-staff').then((m) => ({ default: m.StaffPage })));
 const RecruitmentPage = lazy(() => import('@/pages/admin-recruitment').then((m) => ({ default: m.RecruitmentPage })));
+const SiteSettingsPage = lazy(() => import('@/pages/admin-site-settings').then((m) => ({ default: m.SiteSettingsPage })));
 const CustomerRecruitmentPage = lazy(() => import('@/pages/customer-recruitment').then((m) => ({ default: m.CustomerRecruitmentPage })));
 const CustomerRecruitmentDetailPage = lazy(() => import('@/pages/customer-recruitment').then((m) => ({ default: m.CustomerRecruitmentDetailPage })));
 const StaffStatsPage = lazy(() => import('@/pages/admin-staff-stats').then((m) => ({ default: m.StaffStatsPage })));
 const AccountsPage = lazy(() => import('@/pages/admin-accounts').then((m) => ({ default: m.AccountsPage })));
 const TicketOfficePage = lazy(() => import('@/pages/admin-ticket-office').then((m) => ({ default: m.TicketOfficePage })));
+const OnlineOrdersPage = lazy(() => import('@/pages/admin-online-orders').then((m) => ({ default: m.OnlineOrdersPage })));
 const CustomersPage = lazy(() => import('@/pages/admin-customers').then((m) => ({ default: m.CustomersPage })));
 const ActivityPage = lazy(() => import('@/pages/admin-activity').then((m) => ({ default: m.ActivityPage })));
 const StationsPage = lazy(() => import('@/pages/admin-stations').then((m) => ({ default: m.StationsPage })));
@@ -56,6 +61,9 @@ export function AppRouter() {
           <Route index element={<CustomerHomePage />} />
           <Route path={ROUTES.customerBooking} element={<CustomerBookingPage />} />
           <Route path={ROUTES.customerLookup} element={<CustomerLookupPage />} />
+          <Route path={ROUTES.customerLogin} element={<CustomerLoginPage />} />
+          <Route path={ROUTES.customerOrders} element={<CustomerOrdersPage />} />
+          <Route path={ROUTES.customerPaymentResult} element={<PaymentResultPage />} />
           <Route path={ROUTES.customerRecruitment} element={<CustomerRecruitmentPage />} />
           <Route path={`${ROUTES.customerRecruitment}/:postId`} element={<CustomerRecruitmentDetailPage />} />
         </Route>
@@ -114,6 +122,7 @@ export function AppRouter() {
               <Route path={ROUTES.adminAccounts} element={<AccountsPage />} />
               <Route path={ROUTES.adminStaffStats} element={<StaffStatsPage />} />
               <Route path={ROUTES.adminRecruitment} element={<RecruitmentPage />} />
+              <Route path={ROUTES.adminSiteSettings} element={<SiteSettingsPage />} />
               <Route path={ROUTES.adminStations} element={<StationsPage />} />
               <Route path={ROUTES.adminRoutes} element={<RoutesPage />} />
               <Route path={ROUTES.adminTrips} element={<TripsPage />} />
@@ -133,6 +142,7 @@ export function AppRouter() {
               <Route path={ROUTES.adminLedgers} element={<LedgersPage />} />
               <Route path={ROUTES.adminTicketOffice} element={<TicketOfficePage />} />
               <Route path={ROUTES.adminCustomers} element={<CustomersPage />} />
+              <Route path={ROUTES.adminOnlineOrders} element={<OnlineOrdersPage />} />
               <Route path={ROUTES.adminActivity} element={<ActivityPage />} />
             </Route>
           </Route>

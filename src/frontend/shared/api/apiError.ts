@@ -59,7 +59,8 @@ export function describeError(err: unknown): string {
   if (isApiError(err)) {
     if (err.code === 'TIMEOUT') return 'Máy chủ phản hồi quá chậm. Thao tác có thể đã được ghi — tải lại danh sách để kiểm tra trước khi thử lại.';
     if (err.isNetworkError) return 'Chưa kết nối được máy chủ. Vui lòng thử lại sau.';
-    if (err.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    // Sai SĐT / mật khẩu cũng là 401 nhưng KHÔNG phải hết phiên: hiện đúng câu của máy chủ.
+    if (err.status === 401) return err.code === 'INVALID_CREDENTIALS' && err.serverMessage ? err.serverMessage : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     // 403 / 404 của backend kèm lý do cụ thể (vd ngoài phạm vi trạm, bản ghi vừa bị người khác xoá) → hiện nguyên câu đó.
     // Không có câu (chưa có backend, proxy trả HTML) hoặc route không tồn tại (ROUTE_NOT_FOUND) mới dùng câu chung.
     if (err.status === 403) return err.serverMessage ?? 'Bạn không có quyền thực hiện thao tác này.';

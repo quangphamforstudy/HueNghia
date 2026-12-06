@@ -1,9 +1,13 @@
 import type { TemplateInput, TripInput, TripPlanInput } from './types';
 
+/** Khoảng thời lượng chạy backend nhận (phút). */
+export const MIN_DURATION_MIN = 1;
+export const MAX_DURATION_MIN = 7200;
+
 /** Kiểm tra form theo NOT NULL của ERD. Ràng buộc chéo (trạm thuộc tỉnh của hướng, tài xế đúng loại…) backend chặn cuối (422). */
 export type Errors<F extends string> = Partial<Record<F, string>>;
 
-export type TripPlanField = 'directionId' | 'routeId' | 'fromStationId' | 'toStationId' | 'departTime' | 'vehicleTypeId' | 'name';
+export type TripPlanField = 'directionId' | 'routeId' | 'fromStationId' | 'toStationId' | 'departTime' | 'vehicleTypeId' | 'name' | 'durationMin';
 export type TripField = TripPlanField | 'departDate';
 
 function validatePlan(f: TripPlanInput): Errors<TripPlanField> {
@@ -16,6 +20,8 @@ function validatePlan(f: TripPlanInput): Errors<TripPlanField> {
   if (!/^\d{2}:\d{2}$/.test(f.departTime)) e.departTime = 'Vui lòng nhập giờ khởi hành.';
   if (f.vehicleTypeId == null) e.vehicleTypeId = 'Vui lòng chọn loại xe.';
   if (!f.name.trim()) e.name = 'Vui lòng nhập tên phơi.';
+  if (f.durationMin != null && (!Number.isInteger(f.durationMin) || f.durationMin < MIN_DURATION_MIN || f.durationMin > MAX_DURATION_MIN))
+    e.durationMin = `Thời lượng là số phút nguyên từ ${MIN_DURATION_MIN} đến ${MAX_DURATION_MIN}, hoặc để trống.`;
   return e;
 }
 

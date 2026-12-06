@@ -43,6 +43,8 @@ class CustomerQuery {
   /** code = mã KH tăng dần; trips = số chuyến giảm dần; bỏ trống = khách có chuyến gần nhất trước. */
   @IsOptional() @IsIn(['code', 'trips']) sort?: string;
   @IsOptional() @IsString() min_trips?: string;
+  /** C35: has = khách đã đăng ký tài khoản, locked = tài khoản đang khóa; bỏ trống / all = mọi khách. */
+  @IsOptional() @IsIn(['all', 'has', 'locked']) account?: string;
 }
 // Query thống kê khu vực rước khách: khoảng ngày chạy của phơi.
 class PickupAreaQuery {
@@ -162,7 +164,11 @@ export class TicketAdminService {
   async listCustomers(ctx: AuthCtx, q: CustomerQuery) {
     const scope = await this.scope(ctx);
     const like = likeOf(q.q);
-    const search = like ? Prisma.sql`WHERE (lower(c.customer_code) LIKE ${like} OR COALESCE(c.phone, '') LIKE ${like} OR lower(unaccent(COALESCE(c.full_name, ''))) LIKE ${like})` : Prisma.empty;
+    const conds = [
+      like ? Prisma.sql`(lower(c.customer_code) LIKE ${like} OR COALESCE(c.phone, '') LIKE ${like} OR lower(unaccent(COALESCE(c.full_name, ''))) LIKE ${like})` : null,
+      q.account === 'has' ? Prisma.sql`a.id IS NOT NULL` : q.account === 'locked' ? Prisma.sql`a.status = 'locked'` : null,
+    ].filter((x): x is Prisma.Sql => x != null);
+    const search = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
     const { size, offset } = paging(q);
     const minTrips = Math.max(0, Math.floor(Number(q.min_trips) || 0));
     const having = [scope ? Prisma.sql`count(t.id) > 0` : null, minTrips ? Prisma.sql`(count(DISTINCT t.trip_id) FILTER (WHERE t.status IN ('hold', 'sold'))) >= ${minTrips}` : null].filter((x): x is Prisma.Sql => x != null);
@@ -170,7 +176,10 @@ export class TicketAdminService {
       q.sort === 'code' ? Prisma.sql`c.customer_code ASC`
       : q.sort === 'trips' ? Prisma.sql`trips_count DESC, c.id DESC`
       : Prisma.sql`max(tr.trip_date) FILTER (WHERE t.status IN ('hold', 'sold')) DESC NULLS LAST, c.id DESC`;
-    const rows = await this.db.$queryRaw<(Record<string, unknown> & { total_rows: number; top_pair: string | null; first_seen: Date | null; last_seen: Date | null })[]>`
+    const rows = await this.db.$queryRaw<(Record<string, unknown> & {
+      total_rows: number; top_pair: string | null; first_seen: Date | null; last_seen: Date | null; account_id: bigint | null; account_status: string | null; account_verified_at: Date | null;
+      account_created_at: Date | null; account_last_login_at: Date | null; account_locked_reason: string | null; account_locked_at: Date | null;
+    })[]>`
       SELECT c.id::int AS customer_id, c.customer_code, c.phone, c.full_name, c.created_at,
              (count(t.id) FILTER (WHERE t.status IN ('hold', 'sold')))::int AS tickets_count,
              (count(DISTINCT t.trip_id) FILTER (WHERE t.status IN ('hold', 'sold')))::int AS trips_count,
@@ -187,20 +196,25 @@ export class TicketAdminService {
              mode() WITHIN GROUP (ORDER BY r.label) FILTER (WHERE t.status IN ('hold', 'sold')) AS top_route,
              mode() WITHIN GROUP (ORDER BY t.first_stop || chr(1) || t.last_stop) FILTER (WHERE t.status IN ('hold', 'sold')) AS top_pair,
              min(t.created_at) FILTER (WHERE t.status IN ('hold', 'sold')) AS first_seen, max(t.created_at) FILTER (WHERE t.status IN ('hold', 'sold')) AS last_seen,
+             a.id AS account_id, a.status AS account_status, a.phone_verified_at AS account_verified_at, a.created_at AS account_created_at, a.last_login_at AS account_last_login_at, a.locked_reason AS account_locked_reason, a.locked_at AS account_locked_at,
              count(*) OVER ()::int AS total_rows
       FROM customers c
+      LEFT JOIN customer_accounts a ON a.customer_id = c.id
       LEFT JOIN tickets t ON t.customer_id = c.id AND ${this.scoped(scope)}
       LEFT JOIN v_ticket v ON v.ticket_id = t.id LEFT JOIN trips tr ON tr.id = t.trip_id LEFT JOIN routes r ON r.id = tr.route_id
       ${search}
-      GROUP BY c.id
+      GROUP BY c.id, a.id
       ${having.length ? Prisma.sql`HAVING ${Prisma.join(having, ' AND ')}` : Prisma.empty}
       ORDER BY ${order}
       LIMIT ${size} OFFSET ${offset}`;
     return {
-      items: rows.map(({ total_rows: _t, top_pair, first_seen, last_seen, ...r }) => {
+      items: rows.map(({ total_rows: _t, top_pair, first_seen, last_seen, account_id, account_status, account_verified_at, account_created_at, account_last_login_at, account_locked_reason, account_locked_at, ...r }) => {
         const [first_stop, last_stop] = top_pair ? top_pair.split(String.fromCharCode(1)) : [null, null];
         // Thêm tên trường theo hợp đồng frontend (trip_count, first_stop → last_stop, first_seen_at / last_seen_at) bên cạnh các trường cũ.
-        return { ...r, trip_count: r.trips_count, first_stop, last_stop, first_seen_at: first_seen?.toISOString() ?? null, last_seen_at: last_seen?.toISOString() ?? null };
+        const account = account_id == null
+          ? { status: 'none', phone_verified_at: null, registered_at: null, last_login_at: null, locked_reason: null, locked_at: null }
+          : { status: account_status, phone_verified_at: account_verified_at?.toISOString() ?? null, registered_at: account_created_at?.toISOString() ?? null, last_login_at: account_last_login_at?.toISOString() ?? null, locked_reason: account_locked_reason, locked_at: account_locked_at?.toISOString() ?? null };
+        return { ...r, trip_count: r.trips_count, first_stop, last_stop, first_seen_at: first_seen?.toISOString() ?? null, last_seen_at: last_seen?.toISOString() ?? null, account };
       }),
       total: rows[0]?.total_rows ?? 0,
     };

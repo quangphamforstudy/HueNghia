@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { groupByFloor, MAX_SEATS_PER_BOOKING, seatColumns, storefrontQueries, toggleSeat } from '@/entities/storefront';
+import { DEFAULT_MAX_SEATS_PER_BOOKING, groupByFloor, seatColumns, storefrontQueries, toggleSeat } from '@/entities/storefront';
 import type { SeatCell } from '@/entities/storefront';
 import { useQuery } from '@/shared/api';
 import { formatMoney } from '@/shared/lib';
@@ -15,9 +15,27 @@ const SEAT_ICON = (
   </svg>
 );
 
-/** Sơ đồ ghế của một chuyến: ghế trống chọn được, ghế đã có người khoá; tối đa MAX_SEATS_PER_BOOKING ghế mỗi lần. */
-export function SeatPicker({ tripId, selected, onChange, onContinue }: { tripId: number; selected: SeatCell[]; onChange: (seats: SeatCell[]) => void; onContinue: () => void }) {
-  const res = useQuery(storefrontQueries.seats(tripId));
+/** Sơ đồ ghế của một chuyến theo chặng đón → trả: ghế trống chọn được, ghế đã có người khoá; tối đa `max_seats` ghế mỗi lần (cài đặt trang khách). */
+export function SeatPicker({
+  tripId,
+  pickupId,
+  dropoffId,
+  selected,
+  onChange,
+  onContinue,
+}: {
+  tripId: number;
+  /** Điểm đón / trả khách đã chọn: ghế trống và giá được tính theo đúng chặng này. */
+  pickupId: number;
+  dropoffId: number;
+  selected: SeatCell[];
+  onChange: (seats: SeatCell[]) => void;
+  onContinue: () => void;
+}) {
+  const res = useQuery(storefrontQueries.seats(tripId, pickupId, dropoffId));
+  const site = useQuery(storefrontQueries.site());
+  // Chưa đọc được cài đặt thì dùng mặc định; backend vẫn là nơi chặn thật (422 khi vượt).
+  const maxSeats = site.status === 'success' ? site.data.maxSeats : DEFAULT_MAX_SEATS_PER_BOOKING;
   const seats = res.status === 'success' ? res.data : null;
   const floors = useMemo(() => (seats ? groupByFloor(seats) : []), [seats]);
   const cols = seatColumns(seats?.length ?? 0);
@@ -28,7 +46,7 @@ export function SeatPicker({ tripId, selected, onChange, onContinue }: { tripId:
   const lost = selected.length - still.length;
 
   const toggle = (seat: SeatCell) => {
-    const next = toggleSeat(codes, seat.code);
+    const next = toggleSeat(codes, seat.code, maxSeats);
     onChange(next.map((c) => seats?.find((x) => x.code === c) ?? selected.find((x) => x.code === c)).filter((x): x is SeatCell => !!x));
   };
 
@@ -91,7 +109,7 @@ export function SeatPicker({ tripId, selected, onChange, onContinue }: { tripId:
                   Đã chọn <b>{selected.length}</b> ghế ({codes.join(', ')}) — <b className={s.total}>{formatMoney(seatsTotal(selected))}</b>
                 </>
               ) : (
-                `Chọn tối đa ${MAX_SEATS_PER_BOOKING} ghế cho một lần đặt.`
+                `Chọn tối đa ${maxSeats} ghế cho một lần đặt.`
               )}
             </div>
             <Button type="button" disabled={selected.length === 0 || lost > 0} onClick={onContinue}>

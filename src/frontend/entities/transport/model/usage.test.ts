@@ -12,6 +12,7 @@ const type = (id: number, name: string, defaultLayoutId: number | null, over: Pa
   isCargo: false,
   seatCount: 0,
   defaultLayoutId,
+  amenities: [],
   isActive: true,
   deletedAt: null,
   ...over,

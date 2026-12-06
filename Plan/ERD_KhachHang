@@ -1,45 +1,40 @@
 erDiagram
     %% ===== TRANG KHÁCH HÀNG (chưa gồm Đặt vé) =====
-    %% Nguồn: src/pages/customer/* (index, login, register, tai-khoan, tra-cuu-ve, tuyen-dung*, customer-*.js).
-    %% Chỉ vẽ bảng MỚI cho khách (customer, customer_account, customer_session, phone_otp, amenity, site_setting) + bảng dùng chung đọc lại.
+    %% Nguồn: src/pages/customer/* (index, tra-cuu-ve, tuyen-dung*, customer-*.js). [BA 02/12/2026] BỎ đăng ký, đăng nhập, tài khoản khách và OTP: trang khách công khai.
+    %% Chỉ vẽ bảng MỚI cho khách (customer, amenity, site_setting) + bảng dùng chung đọc lại. Bỏ customer_account, customer_session, phone_otp.
     %% Bảng dùng chung giữ đúng tên/cột ở route-erd.mmd, ERD_Gia.mmd, recruitment...; ở đây chỉ vẽ cột khách cần.
     %% -
     %% CHỨC NĂNG -> BẢNG
-    %%  1. Đăng ký (register.html)      : INSERT customer_account (SĐT 9-11 số, duy nhất; mật khẩu lưu hash) + gửi OTP (phone_otp).
-    %%                                    customer: tìm theo phone (đã có do mua tại quầy -> dùng lại, KHÔNG ghi đè tên/email; chưa có -> INSERT).
-    %%                                    Chỉ sau khi xác thực OTP (customer_account.phone_verified_at != NULL) mới UPDATE ticket.customer_id cho vé cũ cùng SĐT.
-    %%  2. Đăng nhập (login.html)       : tra customer.phone -> so password_hash -> INSERT customer_session; tick "Ghi nhớ" = remember.
-    %%                                    Sai mật khẩu: failed_attempts + 1; đạt ngưỡng -> đặt locked_until (vd 15 phút). Đúng: reset failed_attempts.
-    %%  3. Đăng xuất                    : UPDATE customer_session.revoked_at = now().
-    %%  4. Tài khoản của tôi            : đọc customer + danh sách ticket của customer_id (ticket thuộc phần Đặt vé, làm sau).
+    %%  1-4. [ĐÃ BỎ 02/12/2026] Đăng ký, đăng nhập, đăng xuất, Tài khoản của tôi: không còn. Khách không có tài khoản và không xác thực OTP.
+    %%                                    Danh tính tạm khi đặt vé online = guest_session (ERD_ThanhToanOnline), không thuộc ERD này.
+    %%                                    customer do ERD_DatVe tạo / tìm theo SĐT của vé (B14): vé nhân viên nhập (quầy, đại lý, Rước liền) và vé online ĐÃ THANH TOÁN.
+    %%                                    Vé online chưa thanh toán, hết hạn, hủy: customer_id = NULL. SĐT online do khách tự nhập, chưa xác thực (ERD_ThanhToanOnline R20).
     %%  5. Tìm chuyến theo điểm đi/đến  : chọn tỉnh đi/đến = region -> direction; danh sách điểm đón/trả lấy từ tuyến
     %%                                    (route_from_station + route_pickup_station = đón; route_to_station = trả; trạm ở route_pickup_station hiện icon "Có trung chuyển").
     %%                                    Sau khi chọn trạm, LỌC chuyến theo trip_date: trip.from_station_id = trạm đón HOẶC trạm đón ∈ trip_pickup_station; trip.to_station_id = trạm trả.
     %%  6. Hiển thị danh sách chuyến    : giờ đi, giờ đến (departure_time + duration_min), loại xe, tiện nghi, giá, số chỗ trống (suy ra).
     %%  7. Lọc kết quả                  : theo giá, loại xe, khung giờ -> truy vấn trên trip/vehicle_type, KHÔNG có bảng riêng.
     %%  8. Tuyến phổ biến (trang chủ)   : route active xếp theo route.sort_order + giá thấp nhất từ station_price + vehicle_type.featured_for_trip = TRUE (scope line).
-    %%  9. Tra cứu vé                   : ticket.ticket_no + ticket.phone, không cần đăng nhập.
+    %%  9. Tra cứu vé                   : ticket.ticket_no + ticket.phone, không cần đăng nhập. Với vé / đơn đặt online, tra thêm bằng payment_order.order_code + contact_phone,
+    %%                                    cùng một lỗi chung khi sai, có giới hạn số lần thử, kết quả che SĐT (ERD_ThanhToanOnline R15, R20).
     %% 10. Tuyển dụng                   : đọc recruitment_posts có status = active; tab theo category; featured = tin nổi bật.
     %% 11. Topbar/footer                : site_setting; văn phòng = station.address.
+    %%                                    Giới hạn đặt vé online (hạn giữ cố định 15 phút, đóng bán trước giờ chạy, số ghế mỗi đơn, chống lạm dụng) nằm ở app_settings của ERD_ThanhToanOnline (T5), KHÔNG ở site_setting.
     %% -
     %% GIÁ: hiển thị ở danh sách chuyến = station_price(trip.from_station_id, trip.to_station_id, trip.vehicle_type_id).
     %%      Khi đặt vé dùng trip_seat.price = BẢN CHỤP từ station_price lúc sinh ghế (admin đổi station_price sau đó không làm lệch ghế đã sinh).
     %% SỐ CHỖ TRỐNG (không lưu): count(trip_seat WHERE is_hidden = false AND ticket_id IS NULL) (pha Đặt vé: loại cả vé hold hết hạn).
-    %% SĐT: luôn lưu chuẩn hoá dạng 0xxxxxxxxx (cả customer.phone, ticket.phone, phone_otp.phone) để so khớp.
+    %% SĐT: luôn lưu chuẩn hoá dạng 0xxxxxxxxx (cả customer.phone, ticket.phone, payment_order.contact_phone) để so khớp.
     %% THAY ĐỔI BẢNG CÓ SẴN: thêm trip.duration_min.
-    %% KHÁCH != NHÂN VIÊN: customer_account tách khỏi users; 2 hệ tài khoản không dùng chung phiên.
-    %% customer tồn tại không cần tài khoản (khách mua tại quầy); customer_account chỉ có khi khách tự đăng ký.
+    %% KHÁCH != NHÂN VIÊN: khách không có tài khoản; chỉ nhân viên có users. customer là hồ sơ suy từ SĐT vé do nhân viên nhập (ERD_DatVe B14).
     %% -
     %% INDEX / RÀNG BUỘC CẦN CÓ
     %%  direction   : UNIQUE(from_region_id, to_region_id), CHECK(from_region_id <> to_region_id)
     %%  trip        : INDEX(trip_date, direction_id, status, is_template)
     %%  trip_seat   : UNIQUE(trip_id, seat_code); INDEX(trip_id, ticket_id, is_hidden)
     %%  ticket      : INDEX(ticket_no, phone); INDEX(customer_id)
-    %%  phone_otp   : INDEX(phone, expires_at)
 
-    customer ||--o| customer_account : "có tài khoản (tuỳ chọn)"
-    customer_account ||--o{ customer_session : "mỗi lần đăng nhập 1 phiên"
-    customer |o--o{ ticket : "đặt (pha Đặt vé)"
+    customer |o--o{ ticket : "gán theo SĐT chính (ERD_DatVe B14); vé online gắn khi đơn đã thanh toán"
 
     region ||--o{ station : "tỉnh có trạm"
     region ||--o{ direction : "tỉnh đi (from_region_id)"
@@ -68,42 +63,13 @@ erDiagram
     customer {
         bigint customer_id PK
         varchar full_name "NOT NULL"
-        varchar phone UK "NOT NULL, chuẩn hoá 0xxxxxxxxx, 9-11 chữ số; khoá đăng nhập"
+        varchar phone UK "NOT NULL, chuẩn hoá 0xxxxxxxxx, 9-11 chữ số; khoá gộp khách từ vé nhân viên nhập (không còn là khoá đăng nhập)"
         varchar email "nullable"
         timestamptz created_at
         timestamptz updated_at
     }
 
-    customer_account {
-        bigint customer_id PK, FK "1-1 với customer"
-        varchar password_hash "NOT NULL, bcrypt/argon2, KHÔNG lưu mật khẩu thô"
-        varchar status "NOT NULL DEFAULT active; active | locked (khoá thủ công)"
-        timestamptz phone_verified_at "NULL = chưa xác thực OTP; chỉ gắn vé cũ sau khi có giá trị"
-        int failed_attempts "NOT NULL DEFAULT 0; sai mật khẩu liên tiếp"
-        timestamptz locked_until "NULL = không khoá; còn hạn = từ chối đăng nhập"
-        timestamptz last_login_at
-        timestamptz created_at
-    }
-
-    customer_session {
-        bigint session_id PK
-        bigint customer_id FK "NOT NULL"
-        varchar token_hash UK "hash của token phát cho trình duyệt"
-        boolean remember "NOT NULL DEFAULT FALSE; TRUE = ghi nhớ đăng nhập"
-        timestamptz created_at
-        timestamptz expires_at "NOT NULL; remember = false -> 1 ngày, true -> 30 ngày"
-        timestamptz revoked_at "NULL = còn hiệu lực; có giá trị = đã đăng xuất"
-    }
-
-    phone_otp {
-        bigint otp_id PK
-        varchar phone "NOT NULL, chuẩn hoá"
-        varchar code_hash "NOT NULL, hash của mã OTP"
-        int attempts "NOT NULL DEFAULT 0; quá ngưỡng -> huỷ mã"
-        timestamptz expires_at "NOT NULL, vd 5 phút"
-        timestamptz used_at "NULL = chưa dùng"
-        timestamptz created_at
-    }
+    %% [ĐÃ BỎ 02/12/2026] customer_account, customer_session, phone_otp: khách không đăng nhập, không OTP.
 
     region {
         bigint region_id PK
@@ -210,7 +176,7 @@ erDiagram
 
     ticket {
         bigint ticket_id PK "chỉ giữ cột khách cần, đầy đủ ở ERD đặt vé (làm sau)"
-        bigint customer_id FK "nullable; chỉ gắn sau khi OTP"
+        bigint customer_id FK "nullable; gắn theo SĐT chính (ERD_DatVe B14); vé channel = online chỉ gắn khi đơn paid, còn hold / hết hạn / hủy thì NULL (SĐT khách tự nhập, chưa xác thực)"
         varchar ticket_no UK "mã vé khách nhập khi Tra cứu vé"
         varchar phone "SĐT hành khách chuẩn hoá, đi cùng ticket_no để tra cứu"
         bigint trip_id FK

@@ -36,7 +36,10 @@ class StatusManyBody extends StatusBody {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(BULK_MAX) @IsUUID('all', { each: true }) ids: string[];
 }
 
-const view = (u: User) => ({
+type WithEmployee = User & { employee?: { employee_code: string; full_name: string; employee_type_id: number; status_code: string } | null };
+// C31: kèm vài trường của hồ sơ nhân viên để trang Tài khoản khỏi tải cả danh sách nhân viên.
+const EMP = { employee: { select: { employee_code: true, full_name: true, employee_type_id: true, status_code: true } } } as const;
+const view = (u: WithEmployee) => ({
   user_id: u.user_id,
   employee_id: u.employee_id == null ? null : Number(u.employee_id),
   username: u.username,
@@ -46,6 +49,10 @@ const view = (u: User) => ({
   last_login_at: u.last_login_at?.toISOString() ?? null,
   created_by: u.created_by,
   created_at: u.created_at.toISOString(),
+  employee_code: u.employee?.employee_code ?? null,
+  employee_full_name: u.employee?.full_name ?? null,
+  employee_type_id: u.employee?.employee_type_id ?? null,
+  employee_status_code: u.employee?.status_code ?? null,
 });
 
 const USER_INCLUDE = { employee: { include: { status: true } } } as const;
@@ -58,7 +65,7 @@ export class UsersService {
 
   // Danh sách tài khoản (admin gốc đứng đầu) — không bao giờ trả password_hash.
   async list() {
-    return (await this.db.user.findMany({ orderBy: [{ is_root: 'desc' }, { created_at: 'asc' }] })).map(view);
+    return (await this.db.user.findMany({ where: { is_system: false }, orderBy: [{ is_root: 'desc' }, { created_at: 'asc' }], include: EMP })).map(view);
   }
 
   // Tạo tài khoản cho một nhân viên: kiểm định dạng tên + độ mạnh mật khẩu, nhân viên chưa có tài khoản và không bị khóa,
@@ -77,7 +84,7 @@ export class UsersService {
         if (emp.status.locks_account) throw conflict('EMPLOYEE_LOCKED', 'Nhân viên không ở trạng thái làm việc nên chưa tạo được tài khoản.'); // ERD p
         if (!ctx.isAdmin && (await isProtectedType(tx, emp.employee_type_id))) throw forbidden('Tài khoản nhóm Nhân sự chỉ quản trị gốc mới được tạo.');
         if (await tx.user.findUnique({ where: { username }, select: { user_id: true } })) throw conflict('USERNAME_EXISTS', 'Tên tài khoản đã tồn tại.');
-        const u = await tx.user.create({ data: { employee_id: emp.id, username, password_hash, must_change_password: true, created_by: ctx.userId } });
+        const u = await tx.user.create({ data: { employee_id: emp.id, username, password_hash, must_change_password: true, created_by: ctx.userId }, include: EMP });
         await this.activity.log(ctx, { category: 'admin', event_type: 'create', entity: 'account', entity_id: u.user_id, summary: `Tạo tài khoản ${username} cho ${emp.employee_code}` }, tx);
         return view(u);
       });
@@ -115,7 +122,7 @@ export class UsersService {
       if (b.password) Object.assign(data, { password_hash: await argon2.hash(b.password), must_change_password: true, password_changed_at: new Date() });
       if (!Object.keys(data).length) return view(cur);
       try {
-        const u = await tx.user.update({ where: { user_id: id }, data });
+        const u = await tx.user.update({ where: { user_id: id }, data, include: EMP });
         // Đổi tên đăng nhập / đặt lại mật khẩu: thu hồi mọi phiên của tài khoản đó (ERD).
         if (renamed) {
           await revokeSessions(tx, id, 'username_changed');
@@ -142,13 +149,13 @@ export class UsersService {
       if (cur.is_active === b.is_active) throw conflict('ALREADY_STATE', 'Tài khoản đã ở đúng trạng thái.');
       if (b.is_active) {
         if (cur.employee?.status.locks_account) throw conflict('EMPLOYEE_LOCKED', 'Nhân viên đang ở trạng thái khóa tài khoản; đổi trạng thái ở trang Quản lý nhân viên.');
-        const u = await tx.user.update({ where: { user_id: id }, data: { is_active: true, locked_at: null, locked_by: null, lock_reason: null, reactivated_at: new Date() } });
+        const u = await tx.user.update({ where: { user_id: id }, data: { is_active: true, locked_at: null, locked_by: null, lock_reason: null, reactivated_at: new Date() }, include: EMP });
         await this.activity.log(ctx, { category: 'admin', event_type: 'unlock', entity: 'account', entity_id: id, summary: `Mở khóa tài khoản ${cur.username}` }, tx);
         return view(u);
       }
       const reason = blankToNull(b.reason);
       if (!reason) throw invalid('REASON_REQUIRED', 'Nhập lý do khóa.');
-      const u = await tx.user.update({ where: { user_id: id }, data: { is_active: false, locked_at: new Date(), locked_by: ctx.userId, lock_reason: reason } });
+      const u = await tx.user.update({ where: { user_id: id }, data: { is_active: false, locked_at: new Date(), locked_by: ctx.userId, lock_reason: reason }, include: EMP });
       await revokeSessions(tx, id, 'account_locked');
       await this.activity.log(ctx, { category: 'admin', event_type: 'lock', entity: 'account', entity_id: id, summary: `Khóa tài khoản ${cur.username}: ${reason}`, detail: { reason } }, tx);
       return view(u);

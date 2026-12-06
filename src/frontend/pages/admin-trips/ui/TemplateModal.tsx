@@ -18,6 +18,7 @@ const toInput = (t: TripTemplate | null): TemplateInput =>
         vehicleTypeId: t.vehicleTypeId,
         name: t.name,
         note: t.note,
+        durationMin: t.durationMin,
         pickupStationIds: [...t.pickupStationIds],
         isActive: t.isActive,
       }
@@ -30,6 +31,7 @@ const toInput = (t: TripTemplate | null): TemplateInput =>
         vehicleTypeId: null,
         name: '',
         note: '',
+        durationMin: null,
         pickupStationIds: [],
         isActive: true,
       };
@@ -41,6 +43,7 @@ const ORDER: [TripPlanField, string][] = [
   ['toStationId', 'tpToStationId'],
   ['departTime', 'tpDepartTime'],
   ['vehicleTypeId', 'tpVehicleTypeId'],
+  ['durationMin', 'tpDurationMin'],
   ['name', 'tpName'],
 ];
 

@@ -85,8 +85,8 @@ export function handleRecruitmentMock(path: string, method: string, body: unknow
     if (method === 'GET') return [...posts].sort(newestFirst);
     if (method === 'POST') {
       const id = String(b.id ?? '');
-      if (!/^rc_[a-z0-9_]+$/i.test(id)) throw mockApiError(422, 'VALIDATION', 'Mã bài không hợp lệ.');
-      if (find(id)) throw mockApiError(409, 'DUPLICATE', 'Mã bài đã tồn tại.');
+      if (!/^rc_[a-z0-9]{3,40}$/i.test(id)) throw mockApiError(422, 'VALIDATION', 'Mã bài không hợp lệ.');
+      if (find(id)) throw mockApiError(409, 'DUPLICATE_ID', 'Mã bài đã tồn tại.');
       if (!String(b.title ?? '').trim()) throw mockApiError(422, 'VALIDATION', 'Vui lòng nhập tiêu đề bài tuyển dụng.');
       posts.push({ id, ...clean(b) });
       return { id };

@@ -1,0 +1,229 @@
+.panel,
+.gate {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+.gate {
+  max-width: 480px;
+  text-align: center;
+}
+.gate .panel {
+  max-width: none;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+.gateTitle,
+.title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+}
+.title {
+  margin-bottom: 16px;
+}
+.lead {
+  margin: 0 0 16px;
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.gate .lead {
+  text-align: center;
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+.tab {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tabOn {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+.tab:focus-visible,
+.toggle:focus-visible,
+.linkBtn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.field {
+  margin-bottom: 14px;
+  text-align: left;
+}
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.req {
+  color: var(--color-danger);
+}
+.opt {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.wrap {
+  position: relative;
+}
+.icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  color: var(--color-icon-muted);
+  pointer-events: none;
+}
+.icon svg {
+  width: 100%;
+  height: 100%;
+}
+.wrap input {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px 0 40px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+}
+.hasToggle input {
+  padding-right: 64px;
+}
+.wrap input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.bad input {
+  border-color: var(--color-danger);
+}
+.toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  min-width: 48px;
+  height: 34px;
+  padding: 0 10px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fieldError,
+.hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fieldError {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+.hint {
+  color: var(--color-text-muted);
+}
+.formError {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.consent input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--color-brand);
+}
+
+.resend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: -4px 0 14px;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 14px;
+}
+.linkBtn {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.linkBtn:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.gate p {
+  margin: 0 0 12px;
+}

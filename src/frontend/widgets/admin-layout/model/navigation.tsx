@@ -190,6 +190,7 @@ export const NAV_GROUPS: NavGroup[] = [
           </>,
         ),
       },
+      { label: 'Đơn thanh toán online', icon: svg(DOLLAR), path: ROUTES.adminOnlineOrders },
     ],
   },
   {
@@ -257,6 +258,7 @@ export const NAV_GROUPS: NavGroup[] = [
           </>,
         ),
       },
+      { label: 'Cài đặt trang khách', icon: svg(GEAR), path: ROUTES.adminSiteSettings },
     ],
   },
   {

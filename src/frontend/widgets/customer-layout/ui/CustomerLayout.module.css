@@ -51,10 +51,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.topRight {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
 .topLink {
   flex: none;
   color: var(--color-on-dark-muted);
   text-decoration: none;
+}
+/* Màn hẹp: bỏ liên kết Tra cứu vé ở thanh trên (đã có trong menu chính) để hotline + tài khoản không tràn ra ngoài. */
+@media (max-width: 520px) {
+  .topLink {
+    display: none;
+  }
 }
 .topLink:hover {
   color: var(--color-on-dark);
@@ -149,8 +162,11 @@
 }
 
 /* ---------- nội dung ---------- */
+/* Nội dung luôn cao ít nhất tới mép dưới màn hình (trừ thanh hotline 36px + đầu trang 68px): chân trang nằm dưới màn hình đầu tiên nên khi trang / dữ liệu
+   tải xong và nội dung dài ra, chân trang không còn bị đẩy xuống ngay trước mắt khách (CLS). */
 .main {
   flex: 1;
+  min-height: calc(100dvh - 104px);
 }
 .loading {
   padding: 48px 24px;

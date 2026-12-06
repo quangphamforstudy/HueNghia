@@ -19,20 +19,23 @@ import { ClosingController, ClosingService, ShiftClosingStatsController } from '
 import { AgentsController, AgentsService } from './modules/agents';
 import { AccountingController, AccountingService } from './modules/accounting';
 import { TripHistoryController, TripHistoryService } from './modules/trip-history';
-import { EventsController, RealtimeController, RealtimeService } from './modules/realtime';
+import { EventsController, PublicEventsController, RealtimeController } from './modules/realtime';
+import { RealtimeService } from './common/realtime';
 import { ParkingController, ParkingService } from './modules/parking';
 import { PublicController, PublicService, SiteSettingsController } from './modules/public';
+import { OnlineAdminController, OnlinePublicController, OnlineService, VnpayController } from './modules/online';
+import { CustomerAdminController, CustomerAuthController, CustomerService } from './modules/customer';
 import { RecruitmentAdminController, RecruitmentPublicController, RecruitmentService } from './modules/recruitment';
 import { HealthController } from './modules/health';
 import { AuthLogController, AuthLogService } from './modules/auth-log';
 import { DirectionsService, NetworkController, RegionsService, RoutesService, StationsController, StationsService, StopStationsService } from './modules/network';
 
 @Module({
-  controllers: [AuthController, EmployeeTypesController, EmployeesController, UsersController, ActivityLogsController, StationsController, HrStatsController, TransportController, NetworkController, TripsController, PricingController, BookingController, TicketAdminController, TicketSettingsController, TransshipController, ClosingController, ShiftClosingStatsController, AgentsController, AccountingController, TripHistoryController, ParkingController, AuthLogController, RealtimeController, EventsController, PublicController, SiteSettingsController, RecruitmentAdminController, RecruitmentPublicController, HealthController],
+  controllers: [AuthController, EmployeeTypesController, EmployeesController, UsersController, ActivityLogsController, StationsController, HrStatsController, TransportController, NetworkController, TripsController, PricingController, BookingController, TicketAdminController, TicketSettingsController, TransshipController, ClosingController, ShiftClosingStatsController, AgentsController, AccountingController, TripHistoryController, ParkingController, AuthLogController, RealtimeController, EventsController, PublicEventsController, PublicController, SiteSettingsController, OnlinePublicController, VnpayController, OnlineAdminController, CustomerAuthController, CustomerAdminController, RecruitmentAdminController, RecruitmentPublicController, HealthController],
   providers: [
     PrismaService, RealtimeService, ActivityService, AuthService, EmployeeTypesService, EmployeesService, UsersService, ActivityLogsService, HrStatsService,
     SeatLayoutsService, VehicleTypesService, VehiclesService,
-    RegionsService, StationsService, StopStationsService, DirectionsService, RoutesService, TripsService, PricingService, BookingService, TicketAdminService, TicketSettingsService, TransshipService, ClosingService, AgentsService, AccountingService, TripHistoryService, ParkingService, AuthLogService, PublicService, RecruitmentService,
+    RegionsService, StationsService, StopStationsService, DirectionsService, RoutesService, TripsService, PricingService, BookingService, TicketAdminService, TicketSettingsService, TransshipService, ClosingService, AgentsService, AccountingService, TripHistoryService, ParkingService, AuthLogService, PublicService, OnlineService, CustomerService, RecruitmentService,
     // Guard toàn cục: mặc định mọi route đều phải đăng nhập + khai báo quyền.
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

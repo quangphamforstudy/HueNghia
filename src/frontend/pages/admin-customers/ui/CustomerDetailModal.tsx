@@ -1,7 +1,7 @@
-import { customerQueries } from '@/entities/customer';
+import { ACCOUNT_STATUS_LABEL, customerQueries } from '@/entities/customer';
 import type { Customer, CustomerTicket, CustomerTicketStatus } from '@/entities/customer';
 import { useQuery } from '@/shared/api';
-import { formatDate, formatMoney } from '@/shared/lib';
+import { formatDate, formatDateTime, formatMoney } from '@/shared/lib';
 import { AdminModal, ak, cx, SectionBlock, StateRows } from '@/shared/ui';
 
 /** Backend chỉ trả tối đa chừng này vé gần nhất của một khách (GET /admin/customers/:id). */
@@ -63,9 +63,13 @@ export function CustomerDetailModal({ customer, onClose }: { customer: Customer;
   return (
     <AdminModal title={`${customer.code} · ${customer.fullName || 'Khách hàng'}`} xwide hideActions onClose={onClose}>
       <p className={ak.cellSub}>
-        {customer.phone} · {customer.tripCount} chuyến · Đã bán {customer.soldTicketsCount} vé ({customer.soldSeatsCount} ghế,{' '}
-        {formatMoney(customer.soldAmount)}) · Đã đặt {customer.bookedTicketsCount} vé · Đã hủy {customer.cancelledTicketsCount} vé (
-        {customer.cancelledSeatsCount} ghế)
+        {customer.phone} · {customer.tripCount} chuyến · Đã bán {customer.soldTicketsCount} vé ({formatMoney(customer.soldAmount)}) · Đã đặt {customer.bookedTicketsCount} vé · Đã hủy {customer.cancelledTicketsCount} vé
+      </p>
+      <p className={ak.cellSub}>
+        Tài khoản online: <b>{ACCOUNT_STATUS_LABEL[customer.account.status]}</b>
+        {customer.account.registeredAt ? ` · đăng ký ${formatDateTime(customer.account.registeredAt)}` : ''}
+        {customer.account.lastLoginAt ? ` · đăng nhập gần nhất ${formatDateTime(customer.account.lastLoginAt)}` : ''}
+        {customer.account.status === 'locked' ? ` · lý do khóa: ${customer.account.lockedReason || '—'}` : ''}
       </p>
       {res.status !== 'success' ? (
         <table className={ak.table}>

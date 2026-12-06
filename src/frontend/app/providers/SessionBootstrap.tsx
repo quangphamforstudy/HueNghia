@@ -18,7 +18,9 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     // API trả 401 khi đang đăng nhập = phiên hết hạn/bị thu hồi → xoá phiên; RequireAuth tự chuyển về
     // /login (kèm returnTo). Lúc chưa đăng nhập (vd sai mật khẩu ở /login) thì không làm gì.
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((path) => {
+      // 401 của phiên KHÁCH (đăng nhập sai, hết phiên khách) không liên quan phiên nhân viên đang mở ở cùng trình duyệt.
+      if (path.startsWith('/customer/')) return;
       // Dev với phiên giả (VITE_DEV_MOCK_SESSION): backend thật không biết phiên này nên luôn trả 401 — không đăng xuất,
       // để lỗi hiện tại trang (P5). Production luôn false.
       if (DEV_MOCK_SESSION) return;

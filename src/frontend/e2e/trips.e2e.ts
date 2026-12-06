@@ -9,6 +9,8 @@ const PAGE = '/admin/quan-ly-van-tai/phoi-xe';
 const data = tripAdminData;
 
 test('thẻ phơi: trạng thái, biển số, giá tra từ Quản lý giá; chỉ phơi chưa khởi hành có nút chọn hủy', async ({ page }) => {
+  // Fixture phơi chạy 07:30 ngày 01/11/2026 — cố định giờ trước đó để nhãn "Đang bán" không phụ thuộc ngày chạy test.
+  await page.clock.setFixedTime(new Date('2026-11-01T06:00:00'));
   await mockApi(page, data(rootSession()));
   await gotoReady(page, PAGE);
   const card = (name: string) => page.getByRole('button', { name, exact: true });

@@ -8,6 +8,7 @@ import {
   boardableItems,
   groupMates,
   holdGroupMates,
+  isOnlinePending,
   paxMergeKey,
   NO_ADV_FILTER,
   NO_TRIP_LIST_VIEW,
@@ -220,7 +221,8 @@ export function BookingPage() {
   const editAfterDeparture = usePermission('edit_after_departure');
   const soldOk = (trip: BookingTrip) => canSell && (trip.status !== 'reopened' || editAfterDeparture);
   const canTouch = (trip: BookingTrip, t: Ticket) => !trip.sellLocked && (t.status === 'sold' ? soldOk(trip) : canBook);
-  const canCancel = (trip: BookingTrip, t: Ticket) => canTouch(trip, t) && (t.status !== 'sold' || canCancelSold);
+  const canCancel = (trip: BookingTrip, t: Ticket) => canTouch(trip, t) && !isOnlinePending(t) && (t.status !== 'sold' || canCancelSold);
+  const onlineHoldMsg = () => showToast('Vé khách đặt online đang chờ thanh toán — chỉ bán được, chưa sửa / hủy / chuyển. Đợi khách trả tiền hoặc hết hạn giữ chỗ.', 'warning');
   const lockedMsg = (trip: BookingTrip) =>
     showToast(trip.status === 'cancelled' ? 'Phơi đã hủy — không thao tác vé.' : 'Phơi đã khởi hành, chưa Re-open — không thao tác vé.', 'warning');
 
@@ -490,13 +492,14 @@ export function BookingPage() {
             },
           }),
         );
-      if (onSrcTrip && sel.srcCodes.length && (canCancelSold || tks.every((t) => t.status !== 'sold')))
+      if (onSrcTrip && sel.srcCodes.length && !tks.some(isOnlinePending) && (canCancelSold || tks.every((t) => t.status !== 'sold')))
         btn('cancel', 'Hủy vé', CLOSE, s.pbtnDanger, () => {
           setCancelCodes(sel.srcCodes);
           setCancelTicket(sel.ticketId ?? null);
         });
       if (sel.srcCodes.length)
         btn('transfer', 'Chuyển ghế', SWAP, s.pbtnPrimary, () => {
+          if (tks.some(isOnlinePending)) return onlineHoldMsg();
           if (sel.dstCodes.length !== sel.srcCodes.length)
             return showToast(`Chọn đúng ${sel.srcCodes.length} ghế đích (ghế trống, hoặc chặng trống của ghế đã có vé) — đang chọn ${sel.dstCodes.length}.`, 'warning');
           // Ghế đích ghép nối tuyến được ghép với vé nguồn nào lúc chọn; đổi ghế nguồn / bỏ bớt ghế đích sau đó làm lệch cặp → chọn lại.
@@ -684,11 +687,13 @@ export function BookingPage() {
                     onOpen: (_seat, t) => setPanel({ seats: seatsOfTicket(map, t), ticket: t }),
                     onCancel: (seat, t) => {
                       if (map.trip.sellLocked) return lockedMsg(map.trip);
+                      if (isOnlinePending(t)) return onlineHoldMsg();
                       setCancelCodes([seat.seatCode]);
                       setCancelTicket(t.id);
                     },
                     onTransfer: (seat, t) => {
                       if (map.trip.sellLocked) return lockedMsg(map.trip);
+                      if (isOnlinePending(t)) return onlineHoldMsg();
                       setSel({ mode: 'transfer', srcMap: map, srcCodes: [seat.seatCode], dstTripId: map.trip.id, dstCodes: [], ticketId: t.id });
                       showToast(`Đã chọn vé ${t.ticketNo} (ghế ${seatLabel(seat)}). Chọn ghế trống để chuyển — có thể sang phơi khác.`);
                     },

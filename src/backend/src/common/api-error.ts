@@ -4,8 +4,8 @@ import type { Response } from 'express';
 /** Lỗi theo hợp đồng: { error: { code, message } }, message là tiếng Việt hiển thị nguyên văn cho người dùng. */
 export class ApiError extends HttpException {
   // Tạo lỗi theo hợp đồng: HTTP status + { error: { code, message } }.
-  constructor(status: number, code: string, message: string) {
-    super({ error: { code, message } }, status);
+  constructor(status: number, code: string, message: string, extra?: Record<string, unknown>) {
+    super({ error: { code, message, ...extra } }, status);
   }
 }
 

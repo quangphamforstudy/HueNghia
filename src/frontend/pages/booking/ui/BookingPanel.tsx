@@ -7,7 +7,9 @@ import {
   fareOf,
   hasDoubleSeat,
   GUEST_TYPES,
+  isOnlinePending,
   isSubSeat,
+  onlinePendingNote,
   resolveStopId,
   seatHasTicket,
   findStationByName,
@@ -37,7 +39,7 @@ import type {
   TripSeat,
 } from '@/entities/ticket';
 import { describeError, useQuery } from '@/shared/api';
-import { formatDate, formatMoney, isSameStation, SAME_STATION_MESSAGE } from '@/shared/lib';
+import { formatDate, formatDateTime, formatMoney, isSameStation, SAME_STATION_MESSAGE } from '@/shared/lib';
 import { cx, showToast, SuggestInput, ThousandField, panelStyles as p } from '@/shared/ui';
 import { DepositModal, parseMoney, printSoldTickets, SellPaymentModal } from '@/features/ticket-sale';
 import type { BookingPerms } from '@/features/ticket-sale';
@@ -186,6 +188,8 @@ export function BookingPanel({
   const groupSeats =groupEdit ? map.seats.filter((x) => mates.some((m) => seatHasTicket(x, m.id))) : seats;
   const touchable =!trip.sellLocked && (ticket ? (ticket.status === 'sold' ? perms.canSell : perms.canBook) : perms.canBook);
   const readOnly = !touchable || ticket?.status === 'sold';
+  // Vé khách đặt online đang chờ thanh toán: form khoá, chỉ được Bán (thu tiền tại quầy) — backend chặn sửa / hủy / chuyển (409 ONLINE_HOLD).
+  const onlineHold = !readOnly && !!ticket && isOnlinePending(ticket);
   // Vé đã có tài xế trung chuyển (ERD_Trungchuyen TC-21 c): SĐT chính và các SĐT phụ đã có KHÓA, chỉ được thêm số phụ mới (các số thêm sau nằm cuối mảng).
   const phoneLocked = isEdit && (ticket?.shuttleDrivers.length ?? 0) > 0;
   const lockedExtras = phoneLocked ? (ticket?.phoneExtra.length ?? 0) : 0;
@@ -215,7 +219,7 @@ export function BookingPanel({
   // Trạm đi trùng trạm đến: báo ngay dưới ô Trạm đến và ẩn trạm đối diện khỏi danh sách chọn (không đợi bấm lưu).
   const stationClash = isSameStation({ id: fromId, name: f.fromName }, { id: toId, name: f.toName });
   const fare = fareOf(map.fares, fromId, toId);
-  const priceLocked = readOnly || allMode || (!perms.changePrice && fare != null);
+  const priceLocked = readOnly || onlineHold || allMode || (!perms.changePrice && fare != null);
   const priceNum = parseMoney(f.price);
   const total = (Number.isFinite(priceNum) ? priceNum : 0) * seatCount;
   const paidBefore = ticket ? Math.max(0, ticket.paidAmount) : 0;
@@ -435,7 +439,7 @@ export function BookingPanel({
         </div>
 
         <div className={p.body}>
-          <fieldset className={p.form} disabled={readOnly || pending} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
+          <fieldset className={p.form} disabled={readOnly || onlineHold || pending} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
             {groupSeats.length > 1 && (
               <div className={p.chips}>
                 {groupEdit && !readOnly && (
@@ -821,9 +825,11 @@ export function BookingPanel({
           {serverError ? (
             <div className={cx(p.alert, p.note)}>{serverError}</div>
           ) : (
-            readOnly && (
+            (readOnly || onlineHold) && (
               <span className={p.note}>
-                {trip.sellLocked
+                {onlineHold && ticket
+                  ? onlinePendingNote(ticket, formatDateTime)
+                  : trip.sellLocked
                   ? 'Phơi đã khoá — chỉ xem.'
                   : ticket?.status === 'sold'
                     ? 'Vé đã bán chỉ xem — nhập sai thì hủy ghế rồi đặt lại.'
@@ -840,7 +846,7 @@ export function BookingPanel({
               In lại vé
             </button>
           )}
-          {!readOnly && !subOnly && perms.canBook && (
+          {!readOnly && !onlineHold && !subOnly && perms.canBook && (
             <button type="button" className={cx(p.btn, p.btnPrimary)} onClick={save} disabled={pending} aria-busy={pending || undefined}>
               {SAVE}
               {pending ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Đặt vé'}

@@ -66,6 +66,8 @@ class TypeBody {
   @IsOptional() @IsInt() @Min(0) @Max(1000) seat_count?: number | null;
   @IsOptional() @IsInt() @Min(1) @Max(MAX_ID) default_layout_id?: number | null;
   @IsOptional() @IsBoolean() is_active?: boolean;
+  /** Tiện nghi hiện ở trang khách (Wifi, Nước uống...). */
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(50, { each: true }) amenities?: string[];
 }
 // is_deleted: true = xoá mềm, false = khôi phục — đi CÙNG yêu cầu sửa để form lưu một giao dịch.
 class UpdateType extends PartialType(TypeBody) {
@@ -235,8 +237,12 @@ const typeView = (t: VehicleType) => ({
   seat_count: t.seat_count,
   default_layout_id: num(t.default_layout_id),
   is_active: t.is_active,
+  amenities: t.amenities,
   deleted_at: iso(t.deleted_at),
 });
+
+/** Tiện nghi: bỏ khoảng trắng thừa, bỏ rỗng / trùng (không phân biệt hoa thường). */
+const cleanAmenities = (list: string[]) => [...new Map(list.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
 
 // Nghiệp vụ loại xe: đọc / thêm / sửa / xóa trong giao dịch, ghi nhật ký, kiểm trùng và ràng buộc.
 @Injectable()
@@ -283,7 +289,7 @@ export class VehicleTypesService {
           await this.checkState(tx, st, false, false);
           await this.assertNameFree(tx, name, undefined, false);
           const t = await tx.vehicleType.create({
-            data: { name, description: blankToNull(b.description), scope: st.scope, is_passenger: st.is_passenger, is_cargo: st.is_cargo, seat_count: storedSeatCount(st), default_layout_id: st.default_layout_id == null ? null : BigInt(st.default_layout_id), is_active: b.is_active ?? true },
+            data: { name, description: blankToNull(b.description), scope: st.scope, is_passenger: st.is_passenger, is_cargo: st.is_cargo, seat_count: storedSeatCount(st), default_layout_id: st.default_layout_id == null ? null : BigInt(st.default_layout_id), is_active: b.is_active ?? true, amenities: cleanAmenities(b.amenities ?? []) },
           });
           await this.activity.log(ctx, { category: 'admin', event_type: 'create', entity: 'vehicle_type', entity_id: String(t.id), summary: `Thêm loại xe ${name}` }, tx);
           return t;
@@ -329,6 +335,7 @@ export class VehicleTypesService {
               default_layout_id: st.default_layout_id == null ? null : BigInt(st.default_layout_id),
               description: b.description === undefined ? undefined : blankToNull(b.description),
               is_active: b.is_active,
+              amenities: b.amenities === undefined ? undefined : cleanAmenities(b.amenities),
               deleted_at: deleted === wasDeleted ? undefined : deleted ? new Date() : null,
             },
           });

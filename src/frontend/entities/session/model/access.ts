@@ -22,6 +22,10 @@ export const PERMISSION_KEYS = [
   // ERD_DatVe B16, quyết định 17 — khóa xem + khóa sửa sau khởi hành (không gán mặc định cho loại nhân viên nào)
   'view_tickets',
   'view_customers',
+  // C35 tài khoản khách đặt vé online: khóa / mở khóa, buộc đặt lại mật khẩu, đổi SĐT (xem danh sách vẫn dùng view_customers) — backend cần thêm vào danh mục quyền.
+  'manage_customer_accounts',
+  // C32 đặt vé online: xem đơn thanh toán online (đơn, giao dịch VNPAY, hoàn tiền) — backend đã có trong seed.
+  'view_online_orders',
   'view_ticket_history',
   'edit_after_departure',
   // QR lên xe (backend mục 17): quét / hoàn tác — không cấp mặc định.
@@ -120,6 +124,7 @@ export const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [path: string, permi
   [ROUTES.adminPricing, 'manage_prices'],
   [ROUTES.adminTicketOffice, 'view_trip_history'],
   [ROUTES.adminCustomers, 'view_customers'],
+  [ROUTES.adminOnlineOrders, 'view_online_orders'],
   // ERD_Trungchuyen TC-17 / TC-21 (a): vào màn Trung chuyển cần view_transship; transship_pickup / transship_assign / print_transship_list /
   // print_transship_ticket và sell_ticket (thêm 29/10/2026: tổng đài chỉ có sell_ticket vẫn vào để Chỉ định xe) đều BAO GỒM view_transship.
   [ROUTES.adminTransship, 'view_transship'],
@@ -135,6 +140,8 @@ export const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [path: string, permi
   [ROUTES.adminStaffConfig, 'manage_hr'],
   // Thông báo tuyển dụng (ERD_TuyenDung) chưa có khoá riêng trong danh mục 27 khoá — tạm theo manage_hr (nhân sự); đề nghị khoá riêng ở BACKEND_TODO C30.
   [ROUTES.adminRecruitment, 'manage_hr'],
+  // Cài đặt trang khách: backend (public.ts ADMIN_KEY) dùng manage_hr như Tuyển dụng.
+  [ROUTES.adminSiteSettings, 'manage_hr'],
   [ROUTES.adminStaff, 'manage_hr'],
   [ROUTES.adminAccounts, 'manage_accounts'],
   [ROUTES.adminStaffStats, 'view_staff_stats'],

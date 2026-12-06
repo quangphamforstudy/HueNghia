@@ -19,6 +19,12 @@ export const ROUTES = {
   customer: '/khach',
   customerBooking: '/khach/dat-ve',
   customerLookup: '/khach/tra-cuu-ve',
+  /** Đăng nhập / đăng ký tài khoản khách (`?mode=register`, `?returnTo=` đường dẫn nội bộ). */
+  customerLogin: '/khach/dang-nhap',
+  /** "Vé của tôi": các đơn online của khách đang đăng nhập. */
+  customerOrders: '/khach/ve-cua-toi',
+  /** VNPAY chuyển khách về đây sau khi thanh toán: `?ma=<mã đơn>`. */
+  customerPaymentResult: '/khach/thanh-toan/ket-qua',
   // Tuyển dụng của khách: danh sách theo khối (?khoi=office|driver) và trang chi tiết /khach/tuyen-dung/:id.
   customerRecruitment: '/khach/tuyen-dung',
   admin: '/admin',
@@ -27,6 +33,7 @@ export const ROUTES = {
   adminAccounts: '/admin/nhan-su/tai-khoan',
   adminStaffStats: '/admin/nhan-su/thong-ke',
   adminRecruitment: '/admin/nhan-su/tuyen-dung',
+  adminSiteSettings: '/admin/nhan-su/cai-dat-trang-khach',
   adminStations: '/admin/quan-ly-van-tai/tram-xe',
   adminRoutes: '/admin/quan-ly-van-tai/tuyen-xe',
   adminTrips: '/admin/quan-ly-van-tai/phoi-xe',
@@ -34,6 +41,8 @@ export const ROUTES = {
   adminTransship: '/admin/quan-ly-van-tai/trung-chuyen',
   adminTicketOffice: '/admin/quan-ly-van-tai/phong-ve',
   adminCustomers: '/admin/quan-ly-van-tai/khach-hang',
+  // Đơn thanh toán online của khách (chỉ xem, khóa view_online_orders).
+  adminOnlineOrders: '/admin/quan-ly-van-tai/don-online',
   adminVehicles: '/admin/thiet-lap-van-tai/quan-ly-xe',
   adminVehicleTypes: '/admin/thiet-lap-van-tai/loai-xe',
   adminSeatLayouts: '/admin/thiet-lap-van-tai/so-do-ghe',

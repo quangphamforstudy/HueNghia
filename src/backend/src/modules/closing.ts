@@ -11,7 +11,7 @@ import { ApiError, conflict, forbidden, invalid, notFound } from '../common/api-
 import { AnyStaff, Auth, AuthCtx, RequirePermission } from '../common/auth';
 import { IdPipe } from '../common/id.pipe';
 import { visibleStationIds } from '../common/hr-access';
-import { NotifyChangeInterceptor } from './realtime';
+import { NotifyChangeInterceptor } from '../common/realtime';
 import { SIGNED, Summary, advanceRows, bookedRows, capturePart, computeSummary, confirmShiftCore, payBase, shiftStartAt, soldRows, stationOfUser, sumParts, writeTripClosing } from '../common/closing-core';
 import {
   actualError, advanceGivenError, advanceReturnError, combineTotals, expensesError, isZeroTotals, normalizeLegacyShift, pendingReason, shiftVisibility, tripLabelOf,
@@ -587,7 +587,7 @@ export class ClosingService {
         UNION ALL SELECT user_id, at FROM (${soldRows(start)}) s
         UNION ALL SELECT user_id, at FROM (${bookedRows(start)}) b
         UNION ALL SELECT user_id, at FROM (${advanceRows(start)}) a
-      ) x GROUP BY x.user_id`;
+      ) x WHERE NOT EXISTS (SELECT 1 FROM users su WHERE su.user_id = x.user_id AND su.is_system) GROUP BY x.user_id`; // tài khoản hệ thống (bán online) không kết ca
   }
 
   /**

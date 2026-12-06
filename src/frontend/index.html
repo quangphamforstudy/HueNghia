@@ -4,20 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nhà Xe Huệ Nghĩa</title>
+    <meta name="description" content="Nhà xe Huệ Nghĩa: đặt vé xe khách online, tra cứu vé và xem tuyến Sài Gòn – Cần Thơ – An Giang." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Nạp font không chặn vẽ trang: media="print" rồi đổi sang all khi tải xong (display=swap nên chữ hiện bằng font hệ thống trước). -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Great+Vibes&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media = 'all'"
-    />
+    <!-- Phông Be Vietnam Pro (chữ chính): tải sớm file chữ thường 400 + đậm 700, bộ ký tự tiếng Việt + latin, để chữ không đổi phông muộn làm trang nhảy (CLS).
+         Phải có crossorigin dù cùng bộ phông. URL theo bản v12 của Google Fonts — đổi bản thì preload hụt (chỉ mất lợi ích, trang vẫn đúng). -->
+    <link rel="preload" as="font" type="font/woff2" href="https://fonts.gstatic.com/s/bevietnampro/v12/QdVPSTAyLFyeg_IDWvOJmVES_Hw4BXoKZA.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="https://fonts.gstatic.com/s/bevietnampro/v12/QdVPSTAyLFyeg_IDWvOJmVES_Hw3BXo.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HSMIG86Rb0bcw.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HSMIG81Rb0.woff2" crossorigin />
+    <!-- Bảng kiểu của phông: preload as="style" tải sớm ở mức ưu tiên cao rồi bật khi xong, không chặn vẽ trang (display=swap nên chữ hiện bằng phông hệ thống trước). -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Great+Vibes&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;700&display=swap" onload="this.onload = null; this.rel = 'stylesheet'" />
     <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Great+Vibes&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;700&display=swap"
-        rel="stylesheet"
-      />
+      <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Great+Vibes&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
     </noscript>
   </head>
   <body>

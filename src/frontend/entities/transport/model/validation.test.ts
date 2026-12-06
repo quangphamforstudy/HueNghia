@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SeatLayoutInput, VehicleInput, VehicleTypeInput } from './types';
-import { bookableSeatCount, buildLayoutSeats, colsFor, normalizePlate, naturalCompare, readSeatNaming, typeSeatCount, usableLayout } from './lib';
+import { amenitiesToText, bookableSeatCount, buildLayoutSeats, colsFor, normalizePlate, naturalCompare, parseAmenities, readSeatNaming, typeSeatCount, usableLayout } from './lib';
 import { validateSeatLayout, validateSeatNaming, validateVehicle, validateVehicleType } from './validation';
 
 const type: VehicleTypeInput = {
@@ -11,6 +11,7 @@ const type: VehicleTypeInput = {
   isCargo: false,
   seatCount: 11,
   defaultLayoutId: 6,
+  amenities: [],
   isActive: true,
 };
 
@@ -160,5 +161,19 @@ describe('sinh mã ghế của sơ đồ: chữ cái + số theo tầng (thay m�
     expect(validateSeatNaming(n(5, 5, 'A', 'A'), true)).toMatch(/khác nhau/);
     expect(validateSeatNaming(n(5, 5, '', 'A'), true)).toMatch(/khác nhau/); // trống = A
     expect(validateSeatNaming(n(101, 0), false)).toMatch(/tối đa/);
+  });
+});
+
+describe('tiện nghi loại xe (amenities)', () => {
+  it('parseAmenities bỏ dòng trống, khoảng trắng thừa và mục trùng', () => {
+    expect(parseAmenities(' Wifi \n\n  Sạc   USB\nwifi\nNước uống\n')).toEqual(['Wifi', 'Sạc USB', 'Nước uống']);
+    expect(parseAmenities('')).toEqual([]);
+  });
+  it('amenitiesToText ghép mỗi mục một dòng', () => expect(amenitiesToText(['Wifi', 'Chăn'])).toBe('Wifi\nChăn'));
+  it('tối đa 20 mục × 50 ký tự (khớp backend)', () => {
+    expect(validateVehicleType({ ...type, amenities: Array.from({ length: 20 }, (_, i) => `m${i}`) })).toEqual({});
+    expect(validateVehicleType({ ...type, amenities: Array.from({ length: 21 }, (_, i) => `m${i}`) }).amenities).toBeDefined();
+    expect(validateVehicleType({ ...type, amenities: ['x'.repeat(51)] }).amenities).toBeDefined();
+    expect(validateVehicleType({ ...type, amenities: ['x'.repeat(50)] })).toEqual({});
   });
 });

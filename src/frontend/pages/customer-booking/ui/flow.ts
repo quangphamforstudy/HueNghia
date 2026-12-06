@@ -1,4 +1,4 @@
-import type { SeatCell, StationChoice, TripOffer } from '@/entities/storefront';
+import type { SeatCell, ShuttleOption, StationChoice, TripOffer } from '@/entities/storefront';
 
 /** Các bước của luồng đặt vé khách (hiện trên thanh tiến trình, trừ `done`). */
 export type Step = 'route' | 'trip' | 'passenger' | 'review' | 'done';
@@ -16,9 +16,12 @@ export interface Choice {
   dropoff: StationChoice | null;
   trip: TripOffer | null;
   seats: SeatCell[];
+  /** Điểm trung chuyển đón / trả (chọn ở bước Hành khách); null = không dùng. Đổi chuyến thì bỏ. */
+  shuttlePickup: ShuttleOption | null;
+  shuttleDropoff: ShuttleOption | null;
 }
 
-export const EMPTY_CHOICE: Choice = { pickup: null, dropoff: null, trip: null, seats: [] };
+export const EMPTY_CHOICE: Choice = { pickup: null, dropoff: null, trip: null, seats: [], shuttlePickup: null, shuttleDropoff: null };
 
 /** Tổng tiền = tổng giá từng ghế đã chọn (trip_seat.price); chỉ để hiển thị — backend tính lại khi tạo vé. */
 export const seatsTotal = (seats: readonly SeatCell[]): number => seats.reduce((sum, s) => sum + s.price, 0);

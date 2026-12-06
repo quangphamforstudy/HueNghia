@@ -211,6 +211,11 @@
   background: var(--red-light);
   color: var(--red);
 }
+.staffOnline {
+  /* Kênh online = xanh ngọc (cùng màu nhãn Online ở thẻ ghế trang Đặt vé). */
+  background: #cffafe;
+  color: #0e7490;
+}
 .staffEmpty {
   color: var(--text-sub);
 }

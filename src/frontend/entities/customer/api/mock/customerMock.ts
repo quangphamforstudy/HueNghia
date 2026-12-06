@@ -30,9 +30,19 @@ const customers: Row[] = Array.from({ length: 46 }, (_, i) => {
     sold_tickets_count: 1 + (i % 5),
     booked_tickets_count: i % 3,
     cancelled_tickets_count: i % 4 === 0 ? 1 : 0,
-    sold_seats_count: 1 + (i % 5) + (i % 2),
     sold_amount: (1 + (i % 5)) * 250_000,
-    cancelled_seats_count: i % 4 === 0 ? 1 : 0,
+    // Khoảng 1/3 khách đã đăng ký tài khoản online; trong đó vài tài khoản bị khóa.
+    ...(i % 3 === 0
+      ? {
+          account: {
+            status: i % 12 === 0 ? 'locked' : 'active',
+            phone_verified_at: ago(200 - i * 3),
+            registered_at: ago(200 - i * 3),
+            last_login_at: ago(i % 15),
+            ...(i % 12 === 0 ? { locked_reason: 'Nghi ngờ giữ ghế nhiều lần rồi bỏ', locked_at: ago(2) } : {}),
+          },
+        }
+      : {}),
   };
 });
 
@@ -71,8 +81,40 @@ const pickupAreas = {
   ],
 };
 
-export function handleCustomerMock(path: string): unknown {
+const accountOf = (c: Row) => c.account as Row | undefined;
+const findCustomer = (id: string) => {
+  const c = customers.find((x) => x.customer_id === decodeURIComponent(id));
+  if (!c) throw mockApiError(404, 'NOT_FOUND', 'Không tìm thấy khách hàng.');
+  return c;
+};
+
+export function handleCustomerMock(path: string, method = 'GET', body?: unknown): unknown {
   if (!path.startsWith('/admin/customers')) return undefined;
+  const b = (body ?? {}) as Row;
+  // Quản lý tài khoản khách (C35): khóa / mở khóa / buộc đặt lại mật khẩu / đổi SĐT. Mock không kiểm khóa quyền — backend kiểm.
+  const act = /^\/admin\/customers\/([^/]+)\/account\/(lock|unlock|force-reset)$/.exec(path);
+  if (act && method === 'POST') {
+    const c = findCustomer(act[1]);
+    const a = accountOf(c);
+    if (!a) throw mockApiError(409, 'NO_ACCOUNT', 'Khách này chưa có tài khoản đăng nhập.');
+    if (act[2] === 'lock') {
+      if (!String(b.reason ?? '').trim()) throw mockApiError(400, 'VALIDATION', 'Nhập lý do khóa.');
+      Object.assign(a, { status: 'locked', locked_reason: String(b.reason).trim(), locked_at: new Date().toISOString() });
+    } else if (act[2] === 'unlock') {
+      Object.assign(a, { status: 'active', locked_reason: '', locked_at: null });
+    }
+    return null;
+  }
+  const ph = /^\/admin\/customers\/([^/]+)\/phone$/.exec(path);
+  if (ph && method === 'PUT') {
+    const c = findCustomer(ph[1]);
+    const phone = String(b.phone ?? '');
+    if (!String(b.reason ?? '').trim()) throw mockApiError(400, 'VALIDATION', 'Nhập lý do đổi số điện thoại.');
+    if (customers.some((x) => x !== c && x.phone === phone)) throw mockApiError(409, 'PHONE_IN_USE', 'Số điện thoại này đã thuộc khách hàng khác.');
+    c.phone = phone;
+    return null;
+  }
+  if (method !== 'GET') return undefined;
   const [pathname, query = ''] = path.split('?');
   const q = new URLSearchParams(query);
   if (pathname === '/admin/customers/pickup-areas') return pickupAreas;
@@ -85,6 +127,9 @@ export function handleCustomerMock(path: string): unknown {
   if (pathname !== '/admin/customers') return undefined;
   const kw = (q.get('q') ?? '').trim().toLowerCase();
   let rows = customers.filter((c) => !kw || `${c.customer_code} ${c.full_name} ${c.phone}`.toLowerCase().includes(kw));
+  const acc = q.get('account');
+  if (acc === 'has') rows = rows.filter((c) => accountOf(c));
+  if (acc === 'locked') rows = rows.filter((c) => accountOf(c)?.status === 'locked');
   const min = Number(q.get('min_trips')) || 0;
   rows = rows.filter((c) => Number(c.trip_count) >= min);
   if (q.get('sort') === 'trips') rows = [...rows].sort((a, b) => Number(b.trip_count) - Number(a.trip_count));

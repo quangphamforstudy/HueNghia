@@ -18,5 +18,6 @@
       "@/*": ["./*"]
     }
   },
-  "include": ["app", "pages", "widgets", "features", "entities", "shared", "e2e", "playwright.config.ts"]
+  "include": ["app", "pages", "widgets", "features", "entities", "shared", "playwright.config.ts"],
+  "exclude": ["e2e"]
 }

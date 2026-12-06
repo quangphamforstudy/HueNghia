@@ -4,6 +4,7 @@ import type {
   CancelKind,
   CreatedTickets,
   FloorType,
+  HistoryRow,
   HourSlot,
   RouteStop,
   SeatCancellation,
@@ -18,6 +19,18 @@ import type {
   TripFare,
   TripSeat,
 } from './types';
+
+/**
+ * Người bán / người đặt hiển thị ở Lịch sử / Tìm kiếm vé (ERD_ThanhToanOnline R12, ERD_DatVe B34): vé kênh online có sold_by / booked_by là tài khoản hệ thống
+ * (system_online) nên hiện tag "Online" thay cho mã / tên nhân viên; vé thường hiện mã (không có thì tên). Chưa có người (vé còn hold chưa bán) → text rỗng (giao diện hiện "—").
+ */
+function staffLabel(online: boolean, code: string, name: string): { text: string; online: boolean } {
+  if (!code && !name) return { text: '', online: false };
+  if (online) return { text: 'Online', online: true };
+  return { text: code || name, online: false };
+}
+export const soldByLabel = (r: Pick<HistoryRow, 'channel' | 'soldByCode' | 'soldByName'>) => staffLabel(r.channel === 'online', r.soldByCode, r.soldByName);
+export const bookedByLabel = (r: Pick<HistoryRow, 'channel' | 'bookedByCode' | 'bookedByName'>) => staffLabel(r.channel === 'online', r.bookedByCode, r.bookedByName);
 
 /** Câu báo mã vé sau khi đặt / bán: một vé → "vé X"; N ghế (mỗi ghế một vé) → "3 vé X, Y, Z". */
 export const ticketNosText = (r: CreatedTickets): string =>
@@ -53,6 +66,15 @@ export function shortStop(name: string): string {
 export function noteWithReason(t: Pick<Ticket, 'note' | 'unitPrice' | 'zeroPriceReason'>): string {
   if (t.unitPrice === 0 && t.zeroPriceReason) return t.note ? `${t.zeroPriceReason} — ${t.note}` : t.zeroPriceReason;
   return t.note;
+}
+
+/** Vé khách đặt online còn hạn giữ chỗ, chờ khách trả tiền: nhân viên chỉ bán (thu tại quầy), chưa sửa / hủy / chuyển được. */
+export const isOnlinePending = (t: Pick<Ticket, 'onlinePending'>): boolean => t.onlinePending;
+
+/** Câu giải thích vé chờ khách thanh toán online (kèm hạn giữ chỗ nếu có); dùng cho tooltip thẻ ghế và panel vé. */
+export function onlinePendingNote(t: Pick<Ticket, 'holdExpiresAt'>, formatTime: (ms: number) => string): string {
+  const until = t.holdExpiresAt != null ? ` Hạn giữ chỗ đến ${formatTime(t.holdExpiresAt)}, quá hạn vé tự hủy.` : '';
+  return `Khách đặt qua website, đang chờ thanh toán online.${until} Nhân viên chỉ bán được (thu tiền tại quầy); sửa, hủy, chuyển vé chờ khách trả tiền hoặc hết hạn.`;
 }
 
 export const seatLabel = (s: Pick<TripSeat, 'label' | 'seatCode'>) => s.label || s.seatCode;

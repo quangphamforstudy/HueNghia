@@ -4,6 +4,25 @@ export const SCOPE_LABEL: Record<VehicleScope, string> = { line: 'Xe tuyến', s
 export const DEFAULT_DRIVER_SEAT_LABEL = 'Tài xế';
 
 /** Xếp A2 trước A10 (so sánh số theo giá trị). */
+/** Giới hạn của backend (`amenities`): tối đa 20 mục, mỗi mục tối đa 50 ký tự. */
+export const MAX_AMENITIES = 20;
+export const MAX_AMENITY_LENGTH = 50;
+
+/** Ô nhập "mỗi dòng một tiện nghi" → danh sách: bỏ khoảng trắng thừa, bỏ dòng trống, bỏ mục trùng (không phân biệt hoa thường). */
+export function parseAmenities(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    const v = line.replace(/\s+/g, ' ').trim();
+    if (v && !seen.has(v.toLowerCase())) {
+      seen.add(v.toLowerCase());
+      out.push(v);
+    }
+  }
+  return out;
+}
+export const amenitiesToText = (list: readonly string[]): string => list.join('\n');
+
 export const naturalCompare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 /** vehicles.plate: viết hoa, bỏ mọi khoảng trắng (CHECK ở DB). */

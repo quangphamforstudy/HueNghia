@@ -189,7 +189,7 @@ describe('dữ liệu gửi lên (không để frontend tự tạo mã chính th
 describe('số ghế không lưu bản sao (transport)', () => {
   // Dữ liệu giả chỉ được đăng ký ở app/index.tsx nên test gọi thẳng API vận tải mà không phụ thuộc .env.local.
   const load = async () => transportApi;
-  const type = { name: 'T', description: '', scope: 'line' as const, isPassenger: true, isCargo: false, seatCount: 34, defaultLayoutId: null, isActive: true };
+  const type = { name: 'T', description: '', scope: 'line' as const, isPassenger: true, isCargo: false, seatCount: 34, defaultLayoutId: null, amenities: [] as string[], isActive: true };
 
   it('loại xe có sơ đồ → seat_count = null; không sơ đồ → số nhập tay; không chở khách → 0', async () => {
     const api = await load();
@@ -198,6 +198,13 @@ describe('số ghế không lưu bản sao (transport)', () => {
     await api.createVehicleType({ ...type, scope: 'shuttle', seatCount: 7 });
     await api.createVehicleType({ ...type, isPassenger: false, isCargo: true });
     expect(calls.map((c) => c.body?.seat_count)).toEqual([null, 7, 0]);
+  });
+
+  it('loại xe gửi kèm danh sách tiện nghi (amenities)', async () => {
+    const api = await load();
+    stub(json({}, 201));
+    await api.createVehicleType({ ...type, amenities: ['Wifi', 'Sạc USB'] });
+    expect(calls[0].body?.amenities).toEqual(['Wifi', 'Sạc USB']);
   });
 
   it('sửa loại xe: xoá mềm/khôi phục đi CÙNG yêu cầu sửa (is_deleted), không gửi khi không đổi', async () => {

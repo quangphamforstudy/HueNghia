@@ -1,4 +1,5 @@
 import { API_BASE_URL, API_TIMEOUT_MS, API_WRITE_TIMEOUT_MS } from '../config';
+import { countsAsActivity, markApiActivity } from './activity';
 import { ApiError } from './apiError';
 import { markQueriesStale, refreshActiveQueries } from './queryClient';
 
@@ -58,10 +59,11 @@ export function setRequestInterceptor(handler: RequestInterceptor | null): void 
 }
 
 // Xử lý chung khi backend trả 401 (phiên hết hạn / bị thu hồi) — tầng app đăng ký, vì shared không
-// được biết tới entity session. Mọi request đều đi qua đây nên chỉ cần 1 chỗ.
-let onUnauthorized: (() => void) | null = null;
+// được biết tới entity session. Mọi request đều đi qua đây nên chỉ cần 1 chỗ. Nhận `path` để bộ xử lý bỏ qua 401 của phiên KHÁCH (`/customer/...`),
+// không lẫn với phiên nhân viên.
+let onUnauthorized: ((path: string) => void) | null = null;
 
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
+export function setUnauthorizedHandler(handler: ((path: string) => void) | null): void {
   onUnauthorized = handler;
 }
 
@@ -71,6 +73,11 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
  * Trả về body đã parse (unknown) để từng slice tự kiểm tra/ánh xạ DTO của mình.
  */
 export async function request(path: string, options: RequestOptions = {}): Promise<unknown> {
+  return (await requestWithHeaders(path, options)).data;
+}
+
+/** Như `request` nhưng trả thêm header của phản hồi (vd `X-Total-Count` của danh sách phân trang). Request do bộ chặn (dữ liệu giả) trả lời thì header rỗng. */
+export async function requestWithHeaders(path: string, options: RequestOptions = {}): Promise<{ data: unknown; headers: Headers }> {
   const { method = 'GET' } = options;
   if (method === 'GET') return send(path, options);
   // Ghi (kể cả lỗi — vd 409 nghĩa là dữ liệu đã đổi): dữ liệu đã đệm của useQuery có thể không còn đúng.
@@ -87,11 +94,11 @@ export async function request(path: string, options: RequestOptions = {}): Promi
   }
 }
 
-async function send(path: string, options: RequestOptions): Promise<unknown> {
+async function send(path: string, options: RequestOptions): Promise<{ data: unknown; headers: Headers }> {
   const { method = 'GET', body, signal, keepalive } = options;
   if (interceptor) {
     const intercepted = interceptor(path, method, body);
-    if (intercepted !== undefined) return intercepted;
+    if (intercepted !== undefined) return { data: intercepted, headers: new Headers() };
   }
   const timeout = withTimeout(signal, method === 'GET' ? API_TIMEOUT_MS : API_WRITE_TIMEOUT_MS);
 
@@ -119,14 +126,16 @@ async function send(path: string, options: RequestOptions): Promise<unknown> {
   }
 
   const data = await readJson(res);
-  if (res.status === 401) onUnauthorized?.();
+  // Phản chiếu backend: request không phải nền và đã qua xác thực là một lần người dùng thao tác (làm mới đồng hồ "hết phiên do không thao tác").
+  if (res.status !== 401 && countsAsActivity(method, path)) markApiActivity();
+  if (res.status === 401) onUnauthorized?.(path);
   if (!res.ok) {
     const errBody = (data ?? {}) as ErrorBody;
     const code = typeof errBody.error?.code === 'string' ? errBody.error.code : null;
     const serverMessage = typeof errBody.error?.message === 'string' ? errBody.error.message : null;
     throw new ApiError(res.status, code, serverMessage ?? `HTTP ${res.status} ${res.statusText}`, serverMessage);
   }
-  return data;
+  return { data, headers: res.headers };
 }
 
 export function isAbortError(err: unknown): boolean {
