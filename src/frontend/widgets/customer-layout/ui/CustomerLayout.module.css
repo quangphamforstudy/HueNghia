@@ -58,21 +58,6 @@
   gap: 16px;
   min-width: 0;
 }
-.topLink {
-  flex: none;
-  color: var(--color-on-dark-muted);
-  text-decoration: none;
-}
-/* Màn hẹp: bỏ liên kết Tra cứu vé ở thanh trên (đã có trong menu chính) để hotline + tài khoản không tràn ra ngoài. */
-@media (max-width: 520px) {
-  .topLink {
-    display: none;
-  }
-}
-.topLink:hover {
-  color: var(--color-on-dark);
-}
-
 /* ---------- đầu trang ---------- */
 .header {
   position: sticky;
@@ -182,7 +167,7 @@
 }
 .footerGrid {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1.6fr;
+  grid-template-columns: 1.3fr 1fr;
   gap: 32px;
   padding-top: 36px;
   padding-bottom: 28px;
@@ -232,6 +217,18 @@
 .footLine em {
   display: block;
   font-style: normal;
+}
+/* Văn phòng: chiếm cả hàng chân trang, các văn phòng xếp NGANG và tự xuống dòng khi hết chỗ (mỗi ô tối thiểu 240px). */
+.footOffices {
+  grid-column: 1 / -1;
+}
+.officeList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px 28px;
+}
+.officeList .footLine {
+  margin: 0;
 }
 .footMuted {
   color: var(--color-on-dark-muted);

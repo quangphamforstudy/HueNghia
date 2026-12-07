@@ -258,7 +258,8 @@ export const NAV_GROUPS: NavGroup[] = [
           </>,
         ),
       },
-      { label: 'Cài đặt trang khách', icon: svg(GEAR), path: ROUTES.adminSiteSettings },
+      // TẠM ẨN mục menu "Cài đặt trang khách" (trang + route vẫn còn, vào bằng đường dẫn được). Muốn hiện lại: bỏ dấu // ở dòng dưới.
+      // { label: 'Cài đặt trang khách', icon: svg(GEAR), path: ROUTES.adminSiteSettings },
     ],
   },
   {

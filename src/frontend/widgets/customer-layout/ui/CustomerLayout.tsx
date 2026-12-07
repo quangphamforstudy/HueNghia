@@ -43,9 +43,6 @@ export function CustomerLayout() {
           )}
           <div className={s.topRight}>
             <AccountMenu />
-            <Link className={s.topLink} to={ROUTES.customerLookup}>
-              Tra cứu vé
-            </Link>
           </div>
         </div>
       </div>
@@ -109,18 +106,20 @@ export function CustomerLayout() {
               </p>
             )}
           </div>
-          <div className={s.footBlock}>
+          <div className={cx(s.footBlock, s.footOffices)}>
             <h3>Văn phòng</h3>
             {info?.offices.length ? (
-              info.offices.map((o) => (
-                <p key={`${o.name}-${o.address}`} className={s.footLine}>
-                  {PIN}
-                  <span>
-                    <b>{o.name}</b>
-                    {o.address && <em>{o.address}</em>}
-                  </span>
-                </p>
-              ))
+              <div className={s.officeList}>
+                {info.offices.map((o) => (
+                  <p key={`${o.name}-${o.address}`} className={s.footLine}>
+                    {PIN}
+                    <span>
+                      <b>{o.name}</b>
+                      {o.address && <em>{o.address}</em>}
+                    </span>
+                  </p>
+                ))}
+              </div>
             ) : (
               <p className={s.footMuted}>Đang cập nhật.</p>
             )}

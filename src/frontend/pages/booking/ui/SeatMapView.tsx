@@ -274,6 +274,14 @@ export function SeatMapView({
           <span className={cx(s.legendDot, s.v_sold)} />
           Đỏ — Đã bán
         </span>
+        <span className={s.legendItem} title="Vé khách đặt qua website — cả đã thanh toán lẫn đang chờ thanh toán (rê chuột vào ghế xem hạn giữ chỗ).">
+          <span className={cx(s.legendDot, s.legendOnline)} />
+          Xanh dương nhạt — Vé online
+        </span>
+        <span className={s.legendItem} title="Vé đặt hoặc bán qua đại lý (đã tick ô Đại lý).">
+          <span className={cx(s.legendDot, s.legendAgent)} />
+          Tím — Vé đại lý
+        </span>
         <span className={s.legendItem} title="Vé giá 0đ (có lý do).">
           <span className={cx(s.legendDot, s.v_free)} />
           Xám — Ghế free

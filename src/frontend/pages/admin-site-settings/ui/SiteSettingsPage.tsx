@@ -56,97 +56,142 @@ function SettingsForm({ initial }: { initial: SiteSettings }) {
     >
       <p className={s.lead}>Các thông tin dưới đây hiện ở đầu trang, chân trang và bước đặt vé của trang khách hàng.</p>
 
-      <FormSection>Thông tin nhà xe</FormSection>
-      <div className={ak.fld}>
-        <label htmlFor={id('companyName')}>
-          Tên nhà xe <span className={ak.req}>*</span>
-        </label>
-        <input {...fieldA11y(id('companyName'), errors.companyName)} value={form.companyName} maxLength={200} onChange={(e) => set('companyName', e.target.value)} />
-        <FieldError id={id('companyName')} error={errors.companyName} />
-      </div>
-      <div className={ak.fldRow}>
+      <section className={s.group}>
+        <FormSection>Thông tin nhà xe</FormSection>
         <div className={ak.fld}>
-          <label htmlFor={id('hotline')}>Hotline</label>
-          <input {...fieldA11y(id('hotline'), errors.hotline)} value={form.hotline} maxLength={50} placeholder="VD: 1900 6067" onChange={(e) => set('hotline', e.target.value)} />
-          <FieldError id={id('hotline')} error={errors.hotline} />
-        </div>
-        <div className={ak.fld}>
-          <label htmlFor={id('email')}>Email liên hệ</label>
-          <input {...fieldA11y(id('email'), errors.email)} type="email" value={form.email} maxLength={200} placeholder="VD: hotro@huenghia.vn" onChange={(e) => set('email', e.target.value)} />
-          <FieldError id={id('email')} error={errors.email} />
-        </div>
-      </div>
-      <div className={ak.fld}>
-        <label htmlFor={id('slogan')}>Khẩu hiệu</label>
-        <input {...fieldA11y(id('slogan'), errors.slogan)} value={form.slogan} maxLength={300} onChange={(e) => set('slogan', e.target.value)} />
-        <FieldError id={id('slogan')} error={errors.slogan} />
-      </div>
-
-      <FormSection spaced>Đặt vé online</FormSection>
-      <div className={ak.fld}>
-        <label className={ak.checkLabel} htmlFor={id('onlinePaymentEnabled')}>
-          <input id={id('onlinePaymentEnabled')} type="checkbox" checked={form.onlinePaymentEnabled} onChange={(e) => set('onlinePaymentEnabled', e.target.checked)} /> Cho khách đặt vé online
-        </label>
-        <div className={ak.fieldHint}>Tắt thì trang khách vẫn xem chuyến nhưng không đặt được.</div>
-      </div>
-      <div className={ak.fldRow}>
-        <div className={ak.fld}>
-          <label htmlFor={id('maxSeats')}>
-            Số ghế tối đa mỗi lần đặt <span className={ak.req}>*</span>
-          </label>
-          <input {...fieldA11y(id('maxSeats'), errors.maxSeats)} inputMode="numeric" value={form.maxSeats} onChange={(e) => set('maxSeats', e.target.value)} />
-          <div className={ak.fieldHint}>Từ 1 đến 60 ghế.</div>
-          <FieldError id={id('maxSeats')} error={errors.maxSeats} />
-        </div>
-        <div className={ak.fld}>
-          <label htmlFor={id('bookingCutoffMinutes')}>
-            Đóng bán online trước giờ chạy (phút) <span className={ak.req}>*</span>
+          <label htmlFor={id('companyName')}>
+            Tên nhà xe <span className={ak.req}>*</span>
           </label>
           <input
-            {...fieldA11y(id('bookingCutoffMinutes'), errors.bookingCutoffMinutes)}
-            inputMode="numeric"
-            value={form.bookingCutoffMinutes}
-            onChange={(e) => set('bookingCutoffMinutes', e.target.value)}
+            {...fieldA11y(id('companyName'), errors.companyName)}
+            value={form.companyName}
+            maxLength={200}
+            onChange={(e) => set('companyName', e.target.value)}
           />
-          <div className={ak.fieldHint}>Mặc định 60 (1 giờ). Chuyến còn ít hơn mức này cộng {base.minHoldMinutes} phút thì khách không đặt được.</div>
-          <FieldError id={id('bookingCutoffMinutes')} error={errors.bookingCutoffMinutes} />
+          <FieldError id={id('companyName')} error={errors.companyName} />
         </div>
-      </div>
-      <p className={ak.fieldHint}>
-        Thời gian giữ chỗ chờ thanh toán: <b>{base.holdMinutes} phút</b>, tính từ lúc khách bấm Thanh toán và cố định, không chỉnh được. Chưa trả đủ trong thời gian này thì vé tự hủy và nhả ghế.
-      </p>
+        <div className={s.row}>
+          <div className={ak.fld}>
+            <label htmlFor={id('hotline')}>Hotline</label>
+            <input
+              {...fieldA11y(id('hotline'), errors.hotline)}
+              value={form.hotline}
+              maxLength={50}
+              placeholder="VD: 1900 6067"
+              onChange={(e) => set('hotline', e.target.value)}
+            />
+            <FieldError id={id('hotline')} error={errors.hotline} />
+          </div>
+          <div className={ak.fld}>
+            <label htmlFor={id('email')}>Email liên hệ</label>
+            <input
+              {...fieldA11y(id('email'), errors.email)}
+              type="email"
+              value={form.email}
+              maxLength={200}
+              placeholder="VD: hotro@huenghia.vn"
+              onChange={(e) => set('email', e.target.value)}
+            />
+            <FieldError id={id('email')} error={errors.email} />
+          </div>
+        </div>
+        <div className={ak.fld}>
+          <label htmlFor={id('slogan')}>Khẩu hiệu</label>
+          <input {...fieldA11y(id('slogan'), errors.slogan)} value={form.slogan} maxLength={300} onChange={(e) => set('slogan', e.target.value)} />
+          <FieldError id={id('slogan')} error={errors.slogan} />
+        </div>
+      </section>
 
-      <FormSection spaced>Chống lạm dụng</FormSection>
-      <p className={s.lead}>Khách đặt vé không cần đăng nhập nên hệ thống giới hạn ngầm theo địa chỉ IP. Khách bình thường không nhìn thấy các giới hạn này; vượt giới hạn chỉ chặn tạo đơn mới.</p>
-      <div className={ak.fldRow}>
+      <section className={s.group}>
+        <FormSection>Đặt vé online</FormSection>
         <div className={ak.fld}>
-          <label htmlFor={id('maxOpenOrdersPerIp')}>
-            Đơn chờ thanh toán tối đa mỗi IP <span className={ak.req}>*</span>
+          <label className={ak.checkLabel} htmlFor={id('onlinePaymentEnabled')}>
+            <input
+              id={id('onlinePaymentEnabled')}
+              type="checkbox"
+              checked={form.onlinePaymentEnabled}
+              onChange={(e) => set('onlinePaymentEnabled', e.target.checked)}
+            />{' '}
+            Cho khách đặt vé online
           </label>
-          <input {...fieldA11y(id('maxOpenOrdersPerIp'), errors.maxOpenOrdersPerIp)} inputMode="numeric" value={form.maxOpenOrdersPerIp} onChange={(e) => set('maxOpenOrdersPerIp', e.target.value)} />
-          <div className={ak.fieldHint}>Mặc định 3. Nâng lên nếu nhiều khách thật dùng chung một mạng (4G, văn phòng).</div>
-          <FieldError id={id('maxOpenOrdersPerIp')} error={errors.maxOpenOrdersPerIp} />
+          <div className={cx(ak.fieldHint, s.indent)}>Tắt thì trang khách vẫn xem chuyến nhưng không đặt được.</div>
+        </div>
+        <div className={s.row}>
+          <div className={ak.fld}>
+            <label htmlFor={id('maxSeats')}>
+              Số ghế tối đa mỗi lần đặt <span className={ak.req}>*</span>
+            </label>
+            <input
+              {...fieldA11y(id('maxSeats'), errors.maxSeats)}
+              inputMode="numeric"
+              value={form.maxSeats}
+              onChange={(e) => set('maxSeats', e.target.value)}
+            />
+            <div className={ak.fieldHint}>Từ 1 đến 60 ghế.</div>
+            <FieldError id={id('maxSeats')} error={errors.maxSeats} />
+          </div>
+          <div className={ak.fld}>
+            <label htmlFor={id('bookingCutoffMinutes')}>
+              Đóng bán online trước giờ chạy (phút) <span className={ak.req}>*</span>
+            </label>
+            <input
+              {...fieldA11y(id('bookingCutoffMinutes'), errors.bookingCutoffMinutes)}
+              inputMode="numeric"
+              value={form.bookingCutoffMinutes}
+              onChange={(e) => set('bookingCutoffMinutes', e.target.value)}
+            />
+            <div className={ak.fieldHint}>Mặc định 60 (1 giờ). Chuyến còn ít hơn mức này cộng {base.minHoldMinutes} phút thì khách không đặt được.</div>
+            <FieldError id={id('bookingCutoffMinutes')} error={errors.bookingCutoffMinutes} />
+          </div>
+        </div>
+        <p className={cx(ak.fieldHint, s.note)}>
+          Thời gian giữ chỗ chờ thanh toán: <b>{base.holdMinutes} phút</b>, tính từ lúc khách bấm Thanh toán và cố định, không chỉnh được. Chưa trả đủ trong
+          thời gian này thì vé tự hủy và nhả ghế.
+        </p>
+      </section>
+
+      <section className={s.group}>
+        <FormSection>Chống lạm dụng</FormSection>
+        <p className={cx(ak.fieldHint, s.lead)}>
+          Khách đặt vé không cần đăng nhập nên hệ thống giới hạn ngầm theo địa chỉ IP. Khách bình thường không nhìn thấy các giới hạn này; vượt giới hạn chỉ
+          chặn tạo đơn mới.
+        </p>
+        <div className={s.row}>
+          <div className={ak.fld}>
+            <label htmlFor={id('maxOpenOrdersPerIp')}>
+              Đơn chờ thanh toán tối đa mỗi IP <span className={ak.req}>*</span>
+            </label>
+            <input
+              {...fieldA11y(id('maxOpenOrdersPerIp'), errors.maxOpenOrdersPerIp)}
+              inputMode="numeric"
+              value={form.maxOpenOrdersPerIp}
+              onChange={(e) => set('maxOpenOrdersPerIp', e.target.value)}
+            />
+            <div className={ak.fieldHint}>Mặc định 3. Nâng lên nếu nhiều khách thật dùng chung một mạng (4G, văn phòng).</div>
+            <FieldError id={id('maxOpenOrdersPerIp')} error={errors.maxOpenOrdersPerIp} />
+          </div>
+          <div className={ak.fld}>
+            <label htmlFor={id('maxOrdersPerIpPerHour')}>
+              Đơn tạo tối đa mỗi IP mỗi giờ <span className={ak.req}>*</span>
+            </label>
+            <input
+              {...fieldA11y(id('maxOrdersPerIpPerHour'), errors.maxOrdersPerIpPerHour)}
+              inputMode="numeric"
+              value={form.maxOrdersPerIpPerHour}
+              onChange={(e) => set('maxOrdersPerIpPerHour', e.target.value)}
+            />
+            <div className={ak.fieldHint}>Mặc định 10.</div>
+            <FieldError id={id('maxOrdersPerIpPerHour')} error={errors.maxOrdersPerIpPerHour} />
+          </div>
         </div>
         <div className={ak.fld}>
-          <label htmlFor={id('maxOrdersPerIpPerHour')}>
-            Đơn tạo tối đa mỗi IP mỗi giờ <span className={ak.req}>*</span>
+          <label className={ak.checkLabel} htmlFor={id('captchaEnabled')}>
+            <input id={id('captchaEnabled')} type="checkbox" checked={form.captchaEnabled} onChange={(e) => set('captchaEnabled', e.target.checked)} /> Bật
+            captcha ẩn khi phát hiện bất thường
           </label>
-          <input
-            {...fieldA11y(id('maxOrdersPerIpPerHour'), errors.maxOrdersPerIpPerHour)}
-            inputMode="numeric"
-            value={form.maxOrdersPerIpPerHour}
-            onChange={(e) => set('maxOrdersPerIpPerHour', e.target.value)}
-          />
-          <div className={ak.fieldHint}>Mặc định 10.</div>
-          <FieldError id={id('maxOrdersPerIpPerHour')} error={errors.maxOrdersPerIpPerHour} />
+          <div className={cx(ak.fieldHint, s.indent)}>Chỉ hiện với phiên hoặc IP bị nghi ngờ; khách bình thường không thấy.</div>
         </div>
-      </div>
-      <div className={ak.fld}>
-        <label className={ak.checkLabel} htmlFor={id('captchaEnabled')}>
-          <input id={id('captchaEnabled')} type="checkbox" checked={form.captchaEnabled} onChange={(e) => set('captchaEnabled', e.target.checked)} /> Bật captcha ẩn khi phát hiện bất thường
-        </label>
-        <div className={ak.fieldHint}>Chỉ hiện với phiên hoặc IP bị nghi ngờ; khách bình thường không thấy.</div>
-      </div>
+      </section>
 
       {action.error && (
         <p className={s.error} role="alert">

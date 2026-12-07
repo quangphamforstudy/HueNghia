@@ -1,5 +1,8 @@
 import type { BookingTrip, PayMethod, Ticket } from '@/entities/ticket';
 import type { TicketSheet } from '@/entities/transship';
+import type { Station } from '@/entities/network';
+import { networkQueries } from '@/entities/network';
+import { queryClient } from '@/shared/api';
 import { formatDateTime, formatMoney } from '@/shared/lib';
 import { qrSvg } from './qr';
 
@@ -38,32 +41,32 @@ function openPrint(title: string, body: string, css: string) {
 /** Khổ giấy in nhiệt 80mm — y hệt TICKET_PRINT_STYLE của bản cũ. */
 const TICKET_PRINT_STYLE = `
   @page { size: 80mm auto; margin: 0; }
-  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; color: #111213; background: #fff; font-size: 12.5px; line-height: 1.35; }
-  .ticket-page { width: 76mm; margin: 0 auto; padding: 12px 6px; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; color: #111213; background: #fff; font-size: 11.5px; line-height: 1.2; }
+  .ticket-page { width: 76mm; margin: 0 auto; padding: 3px 4px; }
   .ticket-page + .ticket-page { page-break-before: always; }
-  .brand-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 8px; }
-  .brand-badge { display: inline-block; background: #C20D08; color: #fff; font-weight: 900; font-size: 16px; padding: 2px 8px; border-radius: 4px; margin-bottom: 4px; }
-  .brand-name { font-size: 17px; font-weight: 900; letter-spacing: 0.5px; color: #000; }
-  .brand-sub { font-size: 11px; font-weight: 600; color: #000; }
-  .ticket-title { font-size: 15px; font-weight: 900; text-align: center; margin: 8px 0 4px; text-transform: uppercase; }
-  .dash-line { border-bottom: 1px dashed #000; margin: 6px 0; }
-  .kv-row { display: flex; justify-content: space-between; font-size: 12.5px; margin: 4px 0; }
-  .kv-label { color: #333; font-weight: 600; }
+  .brand-name { font-size: 13px; font-weight: 900; text-align: center; color: #000; }
+  .ticket-title { font-size: 13px; font-weight: 900; text-align: center; margin: 1px 0 2px; text-transform: uppercase; }
+  .dash-line { border-bottom: 1px dashed #000; margin: 2px 0; }
+  .kv-row { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; margin: 1px 0; }
+  .kv-label { color: #333; font-weight: 600; white-space: nowrap; }
   .kv-val { font-weight: 700; text-align: right; }
-  .seat-box { font-size: 21px; font-weight: 900; text-align: center; border: 2px solid #000; padding: 6px; margin: 8px 0; background: #fafafa; }
-  .plate-box { text-align: center; border: 3px double #000; padding: 4px 6px 6px; margin: 8px 0; }
-  .plate-label { font-size: 11px; font-weight: 800; letter-spacing: 1px; }
-  .plate-val { font-size: 26px; font-weight: 900; letter-spacing: 1.5px; line-height: 1.15; white-space: nowrap; }
-  .hotline-title { font-size: 11px; font-weight: 700; margin-top: 4px; }
-  .hotline-item { margin-top: 4px; padding-top: 4px; border-top: 1px dotted #999; }
-  .hotline-route { font-size: 11px; color: #000; }
-  .hotline-phone { font-size: 15px; font-weight: 900; letter-spacing: 0.5px; color: #000; white-space: nowrap; }
-  .total-price-box { text-align: center; font-size: 16px; font-weight: 900; margin: 8px 0; padding: 6px; border: 1px solid #000; background: #f0f0f0; }
-  .qr-container { text-align: center; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #000; }
-  .qr-img { width: 140px; height: 140px; display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; border: 1px solid #ccc; padding: 4px; background: #fff; color: #999; font-weight: 800; box-sizing: border-box; }
+  .seat-box { font-size: 16px; font-weight: 900; text-align: center; border: 2px solid #000; border-radius: 6px; padding: 2px; margin: 3px 0; background: #fff; }
+  .info-box { flex: 1; display: flex; flex-direction: column; justify-content: center; border: 2px solid #000; border-radius: 6px; padding: 1px 3px 2px; background: #fff; text-align: center; font-weight: 900; overflow: visible; }
+  .info-head { display: flex; align-items: center; gap: 5px; font-size: 10px; line-height: 1.2; }
+  .info-head::before, .info-head::after { content: ''; flex: 1; border-top: 1px solid #000; }
+  .info-val { white-space: nowrap; line-height: 0.95; letter-spacing: 0.3px; }
+  .seat-val { font-size: 28px; }
+  .plate-val { font-size: 24px; }
+  .total-price-box { text-align: center; font-size: 13px; font-weight: 900; margin: 3px 0; padding: 2px; border: 2px solid #000; border-radius: 6px; background: #fff; }
+  .top-row { display: flex; gap: 6px; align-items: stretch; margin: 2px 0; }
+  .top-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .top-qr { flex: none; text-align: center; }
+  .qr-caption { font-weight: 800; font-size: 9px; }
+  .qr-img { width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; margin: 0 auto 2px; border: 1px solid #ccc; padding: 2px; background: #fff; color: #999; font-weight: 800; box-sizing: border-box; }
   .qr-img.qr-real { border: none; padding: 0; }
   .qr-img svg { width: 100%; height: 100%; display: block; }
-  .footer-note { text-align: center; font-size: 10.5px; margin-top: 10px; line-height: 1.4; color: #333; }
+  .footer-note { text-align: center; font-size: 10px; margin-top: 3px; line-height: 1.25; color: #333; }
+  .hotline { font-size: 11.5px; font-weight: 800; margin-top: 2px; }
 `;
 
 /**
@@ -84,44 +87,44 @@ function qrBox(qrText: string | null | undefined): string {
 }
 
 export function printTickets(trip: BookingTrip, rows: TicketPrintRow[], method?: PayMethod): boolean {
+  void warmStationHotlines(); // lần in sau chắc chắn có số (lần này dùng bộ đệm hiện có)
   const nowStr = nowLabel();
   const kv = kvRow;
   const pages = rows
     .map(
       ({ seatCode, ticket: t, qrText }) => `<div class="ticket-page">
-    <div class="brand-header">
-      <div class="brand-badge">HN</div>
-      <div class="brand-name">NHÀ XE HUỆ NGHĨA</div>
-      <div class="brand-sub">Hệ thống Đặt vé &amp; Trung chuyển Chuyên nghiệp</div>
-    </div>
+    <div class="brand-name">NHÀ XE HUỆ NGHĨA</div>
     <div class="ticket-title">VÉ XE KHÁCH</div>
     <div class="dash-line"></div>
     ${kv('Mã vé:', t.ticketNo)}
-    ${kv('Ngày in:', nowStr)}
+    ${kv('Ngày in:', t.soldByCode ? `${t.soldByCode} - ${nowStr}` : nowStr)}
     <div class="dash-line"></div>
-    <div class="seat-box">SỐ GHẾ: ${esc(seatCode)}</div>
-    <div class="plate-box"><div class="plate-label">BIỂN SỐ XE</div><div class="plate-val">${esc(trip.plate?.trim() || '—')}</div></div>
-    ${kv('Hành khách:', t.customerName || 'Khách lẻ')}
-    ${phoneRows(phonesOf(t), true)}
-    ${kv('Tuyến xe:', trip.routeLabel || trip.name)}
-    ${kv('Giờ xuất bến:', trip.departTime)}
+    <div class="top-row">
+      <div class="top-left">
+        <div class="info-box">
+          <div class="info-head"><span class="info-label">SỐ GHẾ</span></div>
+          <div class="info-val seat-val">${esc(seatCode)}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-head"><span class="info-label">BIỂN SỐ</span></div>
+          <div class="info-val plate-val">${esc(trip.plate?.trim() || '—')}</div>
+        </div>
+      </div>
+      <div class="top-qr">
+        ${qrBox(qrText)}
+        <div class="qr-caption">MÃ QR LÊN XE</div>
+      </div>
+    </div>
+    ${kv('Hành khách:', [t.customerName || 'Khách lẻ', ...phonesOf(t).map(maskPhone)].join(' - '))}
+    ${kv('Tuyến xe:', [trip.departTime, trip.routeLabel || trip.name].filter(Boolean).join(' - '))}
     ${kv('Trạm đi:', t.firstStop || '—')}
     ${kv('Trạm đến:', t.lastStop || '—')}
     ${t.guestType === 'Trung chuyển' && (t.pickupAddress ?? '').trim() ? kv('Trung chuyển đi:', t.pickupAddress) : ''}
     ${t.guestType === 'Trung chuyển' && (t.dropoffAddress ?? '').trim() ? kv('Trung chuyển đến:', t.dropoffAddress) : ''}
     ${t.hasLuggage ? kv('Baga:', (t.luggageNote ?? '').trim() || 'Có') : ''}
     <div class="dash-line"></div>
-    ${kv('Đơn giá:', `${formatMoney(t.unitPrice)}/vé`)}
-    <div class="total-price-box">TỔNG TIỀN: ${esc(formatMoney(t.unitPrice))}</div>
-    ${method ? kv('Thanh toán:', method) : ''}
-    ${t.bookedByCode ? kv('NV đặt:', t.bookedByCode) : ''}
-    ${t.soldByCode ? kv('NV bán:', t.soldByCode) : ''}
-    <div class="qr-container">
-      ${qrBox(qrText)}
-      <div style="font-weight:800; font-size:11.5px; margin-top:2px;">MÃ QR XÁC NHẬN LÊN XE</div>
-      <div style="font-size:10px; color:#222;">Quét mã QR để kiểm tra trạng thái lên xe</div>
-    </div>
-    ${footerNote()}
+    <div class="total-price-box">TỔNG TIỀN: ${esc(formatMoney(t.unitPrice))}${method === 'Chuyển khoản' ? ' (CK)' : ''}</div>
+    ${footerNote(stationHotlines(t))}
   </div>`,
     )
     .join('');
@@ -171,19 +174,31 @@ const nowLabel = () => {
   return `${time} - ${date}`;
 };
 /**
- * Tổng đài in trên MỌI tờ vé (vé xe khách + vé trung chuyển), theo chiều đi — thống nhất 2 số, không phụ thuộc tuyến / trạm.
- * Tên tuyến viết đầy đủ (không viết tắt); mỗi tuyến 2 dòng: tên tuyến, rồi số tổng đài in đậm (khổ 80mm không đủ chỗ cho một hàng).
- * Đổi số thì chỉ sửa ở đây.
+ * Tổng đài in trên VÉ XE KHÁCH theo trạm của vé: số đặt vé (hotlineTicket) của trạm đi và trạm đến; trạm chưa có số thì không in gì,
+ * hai trạm trùng số thì in một dòng. Vé trung chuyển / rước đường không in tổng đài. Danh sách trạm lấy từ bộ đệm truy vấn mạng lưới
+ * (warmStationHotlines nạp sẵn trước khi in; màn gọi printTickets trực tiếp nên có useQuery(networkQueries.stations())).
  */
-export const TICKET_HOTLINES = [
-  { label: 'Tuyến Sài Gòn – Bình Dương đi An Giang', phone: '1900 636 497' },
-  { label: 'Tuyến An Giang đi Sài Gòn – Bình Dương', phone: '1900 636 599' },
-] as const;
+const STATIONS_KEY = networkQueries.stations().queryKey;
+export const warmStationHotlines = (): Promise<unknown> => queryClient.prefetchQuery(networkQueries.stations()).catch(() => undefined);
 
-const footerNote = () => `<div class="footer-note">
-      <b>Cảm ơn quý khách đã chọn Nhà Xe Huệ Nghĩa!</b><br>
-      <div class="hotline-title">Tổng đài đặt vé &amp; hỗ trợ</div>
-      ${TICKET_HOTLINES.map((h) => `<div class="hotline-item"><div class="hotline-route">${esc(h.label)}</div><div class="hotline-phone">${esc(h.phone)}</div></div>`).join('')}
+const hotlineOf = (id: number | null, name: string): string => {
+  const list = queryClient.getQueryData<Station[]>(STATIONS_KEY) ?? [];
+  const key = name.trim().toLowerCase();
+  const st = (id != null ? list.find((x) => x.id === id) : undefined) ?? (key ? list.find((x) => x.name.trim().toLowerCase() === key) : undefined);
+  return st?.hotlineTicket.trim() ?? '';
+};
+
+/** Dòng tổng đài của vé: trạm đi / trạm đến, bỏ trạm chưa có số, gộp khi trùng số. */
+export function stationHotlines(t: Pick<Ticket, 'fromStationId' | 'toStationId' | 'firstStop' | 'lastStop'>): Array<{ label: string; phone: string }> {
+  const from = hotlineOf(t.fromStationId, t.firstStop);
+  const to = hotlineOf(t.toStationId, t.lastStop);
+  if (from && to && from === to) return [{ label: 'Tổng đài', phone: from }];
+  return [from && { label: 'Tổng đài trạm đi', phone: from }, to && { label: 'Tổng đài trạm đến', phone: to }].filter((x): x is { label: string; phone: string } => !!x);
+}
+
+const footerNote = (hotlines: ReadonlyArray<{ label: string; phone: string }> = []) => `<div class="footer-note">
+      <b>Cảm ơn quý khách đã chọn Nhà Xe Huệ Nghĩa!</b>
+      ${hotlines.map((h) => `<div class="hotline">${esc(h.label)}: ${esc(h.phone)}</div>`).join('')}
     </div>`;
 /** SĐT chính + mọi SĐT phụ (bỏ trùng, bỏ rỗng). */
 const phonesOf = (x: { phone: string; phoneExtra?: readonly string[] }): string[] =>
@@ -221,11 +236,7 @@ const roadsidePage = (d: RoadsideTicketSheet) => shuttlePage(d, 'VÉ RƯỚC Đ�
 /** Khung chung của vé trung chuyển / vé rước đường (khổ 80mm, không QR, không giá). */
 function shuttlePage(d: RoadsideTicketSheet, title: string, box: string, phoneHtml: string): string {
   return `<div class="ticket-page">
-    <div class="brand-header">
-      <div class="brand-badge">HN</div>
-      <div class="brand-name">NHÀ XE HUỆ NGHĨA</div>
-      <div class="brand-sub">Hệ thống Đặt vé &amp; Trung chuyển Chuyên nghiệp</div>
-    </div>
+    <div class="brand-name">NHÀ XE HUỆ NGHĨA</div>
     <div class="ticket-title">${esc(title)}</div>
     <div class="dash-line"></div>
     ${kvRow('Mã vé:', d.ticketNo)}

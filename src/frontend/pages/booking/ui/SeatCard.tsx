@@ -68,6 +68,9 @@ export const SeatCard = memo(function SeatCard({
       ? `Đón: ${ticket.pickupAddress || first} • Trả: ${ticket.dropoffAddress || last}`
       : `${first} → ${last}`;
   const name = seatLabel(seat);
+  // Màu thẻ theo kênh: online (xanh dương) ưu tiên, rồi vé đại lý (tím); chỉ vé đang đặt / đã bán (v_hold, v_sold).
+  const onlineTicket = ticket?.channel === 'online';
+  const agentTicket = !onlineTicket && ticket?.agentId != null;
   // Điểm trung chuyển: khách Trung chuyển = TC đi, Rước đường = địa điểm rước (Khách trạm không có); TC đến hiện cho mọi loại khách nếu có.
   const pickupText = ticket && ticket.guestType !== 'Khách trạm' ? ticket.pickupAddress : '';
   const pickupLabel = ticket?.guestType === 'Rước đường' ? 'Rước' : 'TC đi';
@@ -79,7 +82,8 @@ export const SeatCard = memo(function SeatCard({
       aria-label={`Ghế ${name}${ticket ? ` — ${ticket.customerName || 'khách'} (${view === 'boarded' ? 'đã lên xe' : view === 'sold' ? 'đã bán' : view === 'hold' ? 'đã đặt' : 'giá 0đ'})` : heldBy ? ` — ${heldBy} đang chọn` : ' — trống'}`}
       data-seat-card=""
       data-focus={focused || undefined}
-      className={cx(s.seatCard, s[`v_${view}`], picked && s.seatPicked, focused && s.seatFocus, heldBy && !picked && s.seatHeld, ticket?.channel === 'online' && s.seatOnline)}
+      className={cx(s.seatCard, s[`v_${view}`], picked && s.seatPicked, focused && s.seatFocus, heldBy && !picked && s.seatHeld, onlineTicket && s.seatOnline, agentTicket && s.seatAgent)}
+      title={onlineTicket && ticket ? (isOnlinePending(ticket) ? onlinePendingNote(ticket, formatDateTime) : 'Vé khách đặt qua website, đã thanh toán online') : agentTicket ? `Vé đại lý: ${ticket?.agentName || ''}`.trim() : undefined}
       onClick={(e) => onClick(seat, e.ctrlKey || e.metaKey)}
       onKeyDown={onKey}
     >
@@ -108,17 +112,6 @@ export const SeatCard = memo(function SeatCard({
           )}
         </span>
         <span className={s.seatTopRight}>
-          {ticket && isOnlinePending(ticket) ? (
-            <span className={s.onlineTag} title={onlinePendingNote(ticket, formatDateTime)}>
-              Chờ TT online
-            </span>
-          ) : (
-            ticket?.channel === 'online' && (
-              <span className={s.onlineTag} title="Vé khách đặt qua website, đã thanh toán online">
-                Online
-              </span>
-            )
-          )}
           {heldBy && (
             <span className={s.heldTag} title={`${heldBy} đang chọn ghế này (giữ tạm tối đa 5 phút)`}>
               {heldBy} đang chọn

@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  arriveAt,
   DEFAULT_BOOKING_CUTOFF_MINUTES,
   filterTrips,
   formatCutoff,
-  formatDuration,
   HOUR_BANDS,
   isOnlineBookable,
   NO_TRIP_FILTER,
@@ -17,7 +15,7 @@ import type { SeatCell, StationChoice, TripFilter, TripOffer, TripSearch } from 
 import { useQuery } from '@/shared/api';
 import { formatMoney, useNow } from '@/shared/lib';
 import { cx } from '@/shared/ui';
-import { ARROW_RIGHT, BLANKET, BOLT, BOTTLE, CLOCK, INFO, WIFI } from '@/shared/ui/icons';
+import { ARROW_RIGHT, BLANKET, BOLT, BOTTLE, INFO, WIFI } from '@/shared/ui/icons';
 import { QueryBlock } from './QueryBlock';
 import { SeatPicker } from './SeatPicker';
 import s from './BookingPage.module.css';
@@ -32,7 +30,6 @@ const amenityIcon = (name: string) => {
 };
 
 function TripCard({ trip, open, closed, onToggle, children }: { trip: TripOffer; open: boolean; closed: boolean; onToggle: () => void; children: ReactNode }) {
-  const arrive = arriveAt(trip.departTime, trip.durationMin);
   const full = trip.seatsEmpty <= 0;
   const low = !full && trip.seatsEmpty <= 5;
   // Đã đóng bán online (còn quá ít thời gian tới giờ chạy, hoặc admin tắt đặt vé online): không chọn chỗ được, kể cả khi còn ghế.
@@ -43,22 +40,7 @@ function TripCard({ trip, open, closed, onToggle, children }: { trip: TripOffer;
         <div className={s.tripTime}>
           <div className={s.times}>
             <strong>{trip.departTime}</strong>
-            {arrive && (
-              <>
-                {ARROW_RIGHT}
-                <strong>
-                  {arrive.time}
-                  {arrive.nextDay && <sup>+1</sup>}
-                </strong>
-              </>
-            )}
           </div>
-          {trip.durationMin ? (
-            <span className={s.duration}>
-              {CLOCK}
-              {formatDuration(trip.durationMin)}
-            </span>
-          ) : null}
         </div>
         <div className={s.tripInfo}>
           <div className={s.vehicle}>

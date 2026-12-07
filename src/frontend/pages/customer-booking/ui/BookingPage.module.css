@@ -503,7 +503,7 @@
 }
 .tripRow {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr) auto;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 16px;
@@ -519,32 +519,9 @@
   gap: 6px;
 }
 .times strong {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 800;
   line-height: 1.1;
-}
-.times sup {
-  margin-left: 2px;
-  color: var(--color-brand);
-  font-size: 11px;
-  font-weight: 800;
-}
-.times svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--color-text-muted);
-}
-.duration {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-.duration svg {
-  width: 13px;
-  height: 13px;
 }
 .tripInfo {
   min-width: 0;

@@ -1,15 +1,41 @@
-/* Form Cài đặt trang khách: một khối rộng vừa phải, hai ô số đứng cạnh nhau, nút Lưu nằm cuối khối. */
+/* Form Cài đặt trang khách: ba nhóm (Thông tin nhà xe / Đặt vé online / Chống lạm dụng) mỗi nhóm một khung riêng cùng bề rộng,
+   ô nhập chia hai cột đều nhau và canh đầu hàng; nút Lưu nằm cuối trang. */
 .card {
-  max-width: 720px;
-  padding: 20px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 820px;
+}
+.lead {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--color-text-muted, #5b6472);
+}
+/* Mỗi nhóm: khung bo góc; ô nhập cuối nhóm còn margin-bottom 16px nên đệm dưới nhóm bớt 16px cho cân với đệm trên. */
+.group {
+  padding: 16px 20px 4px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
   background: var(--color-surface, #fff);
 }
-.lead {
+/* Hai ô cạnh nhau: hai cột bằng nhau, canh đầu hàng (ô có gợi ý dài không kéo ô kia). */
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0 20px;
+}
+/* Gợi ý của ô tick: thụt vào thẳng hàng với chữ của ô tick (checkbox 16px + khoảng cách 8px). */
+.indent {
+  padding-left: 24px;
+}
+/* Ghi chú chỉ đọc (thời gian giữ chỗ cố định). */
+.note {
   margin: 0 0 16px;
-  font-size: 13px;
-  color: var(--color-text-muted, #5b6472);
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-subtle, #f5f6f8);
 }
 .actions {
   display: flex;
@@ -17,10 +43,17 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 20px;
 }
 .error {
-  margin: 16px 0 0;
+  margin: 0;
   color: var(--color-danger, #c0392b);
   font-size: 13px;
+}
+@media (max-width: 620px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group {
+    padding: 14px 14px 2px;
+  }
 }

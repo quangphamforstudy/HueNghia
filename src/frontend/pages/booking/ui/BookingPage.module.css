@@ -883,32 +883,32 @@
   border: 2px dashed #d97706 !important;
   background: #fffbeb;
 }
-/* Kênh ONLINE = xanh ngọc (teal): không trùng màu trạng thái (vàng / đỏ / xám / xanh lá), xanh dương "đang chọn" / Rước đường, tím Trung chuyển, cam.
-   Thẻ vẫn tô theo trạng thái; kênh online chỉ thêm nhãn teal và dải teal ở mép trái thẻ. */
+/* Vé kênh ONLINE (đã thanh toán hoặc chờ thanh toán) = XANH DƯƠNG nhạt; vé ĐẠI LÝ (tick "Đại lý") đặt hoặc bán = TÍM.
+   Chỉ đổi màu thẻ (viền, nền, chấm) cho vé đang đặt / đã bán; không thêm nhãn hay dải nào vào thẻ. Thẻ "đang chọn" vẫn có viền ngoài + dấu ✓ nên không lẫn. */
 .seatVars,
 .main {
-  --seat-online: #0e7490;
-  --seat-online-bg: #cffafe;
+  --seat-online: #0284c7;
+  --seat-online-bg: #bae6fd;
+  --seat-agent: #7c3aed;
+  --seat-agent-bg: #ddd6fe;
 }
-.onlineTag {
-  padding: 1px 6px;
-  border-radius: 999px;
+.v_hold.seatOnline,
+.v_sold.seatOnline {
+  border: 2px solid var(--seat-online);
   background: var(--seat-online-bg);
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--seat-online);
-  white-space: nowrap;
 }
-.seatOnline::before {
-  content: '';
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 0;
-  width: 6px;
-  border-radius: 0 6px 6px 0;
+.v_hold.seatOnline .dot,
+.v_sold.seatOnline .dot {
   background: var(--seat-online);
-  pointer-events: none;
+}
+.v_hold.seatAgent,
+.v_sold.seatAgent {
+  border: 2px solid var(--seat-agent);
+  background: var(--seat-agent-bg);
+}
+.v_hold.seatAgent .dot,
+.v_sold.seatAgent .dot {
+  background: var(--seat-agent);
 }
 .heldTag {
   max-width: 100%;
@@ -1329,6 +1329,14 @@
 .legendDot.v_boarded {
   border-color: var(--seat-boarded);
   background: var(--seat-boarded-bg);
+}
+.legendDot.legendOnline {
+  border-color: var(--seat-online);
+  background: var(--seat-online-bg);
+}
+.legendDot.legendAgent {
+  border-color: var(--seat-agent);
+  background: var(--seat-agent-bg);
 }
 .legendDot.legendPicked {
   border: 2px solid var(--seat-picked);
