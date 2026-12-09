@@ -108,7 +108,7 @@ ok(r.s === 200 && r.j.via_region_ids.join() === `${ct.id},${bd.id}` && r.j.code.
 const stAg = stOf(ag.id), stBd = stOf(bd.id);
 const body = (o = {}) => ({ direction_id: dir.id, label: `Tuyến thử ${sfx}`, abbr: `t-${sfx}`, vehicle_type: null, from_station_ids: [stn.id, stn2.id], to_station_ids: [stAg.id], pickup_station_ids: [stBd.id], active: true, ...o });
 r = await admin.post('/admin/routes', body());
-ok(r.s === 201 && r.j?.abbr === `T-${sfx}` && r.j.from_station_ids.length === 2 && r.j.pickup_station_ids[0] === stBd.id, 'POST route nhiều trạm đi, mã tuyến chuẩn hoá', r);
+ok(r.s === 201 && r.j?.abbr === `T-${sfx}` && r.j.from_station_ids.length === 2 && r.j.pickup_station_ids.join() === [stn.id, stn2.id, stBd.id, stAg.id].join(), 'POST route nhiều trạm đi, mã tuyến chuẩn hoá; lộ trình theo thứ tự trạm đi → trạm đón → trạm đến (09/12/2026)', r);
 const rt = r.j;
 ok(code(await admin.post('/admin/routes', body({ abbr: `T-${sfx}`, label: 'khác' }))) === 'ABBR_EXISTS', 'trùng mã tuyến → 409 ABBR_EXISTS');
 ok(code(await admin.post('/admin/routes', body({ label: `TUYẾN THỬ ${sfx}`, abbr: null }))) === 'NAME_EXISTS', 'trùng tên tuyến → 409');

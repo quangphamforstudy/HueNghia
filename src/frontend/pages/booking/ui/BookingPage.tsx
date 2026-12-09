@@ -29,6 +29,7 @@ import {
   transferScope,
 } from '@/entities/ticket';
 import type { BookingTrip, PayMethod, SeatCancellation, SeatMap, Segment, Ticket, TripAdvFilter, TripListView, TripSeat } from '@/entities/ticket';
+import { networkQueries } from '@/entities/network';
 import { dataOr, describeError, useQuery, useServerEventsHealthy, UserFacingError } from '@/shared/api';
 import { formatMoney, isNumberOrNull, isString, toLocalDateStr, useNow, usePersistedState } from '@/shared/lib';
 import { ConfirmModal, cx, showToast } from '@/shared/ui';
@@ -128,6 +129,8 @@ export function BookingPage() {
   const agentsQ = useQuery(ticketQueries.agents());
   const settingsQ = useQuery(ticketQueries.settings());
   const stopsQ = useQuery(ticketQueries.stopOptions());
+  // Nạp sẵn danh sách trạm vào bộ đệm: In lại vé (printTickets) đọc số tổng đài của trạm đi / đến từ đây, không chờ tải lúc in.
+  useQuery(networkQueries.stations());
   const trips = dataOr(tripsQ, [] as BookingTrip[]);
   const map = mapQ.status === 'success' ? mapQ.data : null;
   const settings = dataOr(settingsQ, { requirePhone: true, requireName: false });

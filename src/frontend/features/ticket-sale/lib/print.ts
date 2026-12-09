@@ -50,6 +50,8 @@ const TICKET_PRINT_STYLE = `
   .kv-row { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; margin: 1px 0; }
   .kv-label { color: #333; font-weight: 600; white-space: nowrap; }
   .kv-val { font-weight: 700; text-align: right; }
+  .phone-row { align-items: baseline; margin: 2px 0; }
+  .phone-row .kv-val { font-size: 17px; font-weight: 900; letter-spacing: 0.3px; }
   .seat-box { font-size: 16px; font-weight: 900; text-align: center; border: 2px solid #000; border-radius: 6px; padding: 2px; margin: 3px 0; background: #fff; }
   .info-box { flex: 1; display: flex; flex-direction: column; justify-content: center; border: 2px solid #000; border-radius: 6px; padding: 1px 3px 2px; background: #fff; text-align: center; font-weight: 900; overflow: visible; }
   .info-head { display: flex; align-items: center; gap: 5px; font-size: 10px; line-height: 1.2; }
@@ -176,7 +178,7 @@ const nowLabel = () => {
 /**
  * Tổng đài in trên VÉ XE KHÁCH theo trạm của vé: số đặt vé (hotlineTicket) của trạm đi và trạm đến; trạm chưa có số thì không in gì,
  * hai trạm trùng số thì in một dòng. Vé trung chuyển / rước đường không in tổng đài. Danh sách trạm lấy từ bộ đệm truy vấn mạng lưới
- * (warmStationHotlines nạp sẵn trước khi in; màn gọi printTickets trực tiếp nên có useQuery(networkQueries.stations())).
+ * (printSoldTickets gọi warmStationHotlines trước khi in; màn gọi printTickets trực tiếp — BookingPage, TransshipPage — nạp sẵn bằng useQuery(networkQueries.stations())).
  */
 const STATIONS_KEY = networkQueries.stations().queryKey;
 export const warmStationHotlines = (): Promise<unknown> => queryClient.prefetchQuery(networkQueries.stations()).catch(() => undefined);
@@ -203,12 +205,13 @@ const footerNote = (hotlines: ReadonlyArray<{ label: string; phone: string }> = 
 /** SĐT chính + mọi SĐT phụ (bỏ trùng, bỏ rỗng). */
 const phonesOf = (x: { phone: string; phoneExtra?: readonly string[] }): string[] =>
   [...new Set([x.phone, ...(x.phoneExtra ?? [])].map((p) => p.trim()).filter(Boolean))];
-/** Mỗi số một dòng (số đầu "Điện thoại:", các số sau "SĐT phụ:"); `mask` = che 4 số giữa. Không có số nào → "—". */
+/** Mỗi số một dòng (số đầu "Điện thoại:", các số sau "SĐT phụ:"); `mask` = che 4 số giữa. Không có số nào → "—". SĐT in to đậm để tài xế đọc / gọi nhanh. */
 const phoneRows = (phones: readonly string[], mask: boolean): string =>
   phones.length
-    ? phones.map((p, i) => kvRow(i === 0 ? 'Điện thoại:' : 'SĐT phụ:', mask ? maskPhone(p) : p)).join('')
-    : kvRow('Điện thoại:', '—');
-const kvRow = (k: string, v: string) => `<div class="kv-row"><span class="kv-label">${esc(k)}</span><span class="kv-val">${esc(v)}</span></div>`;
+    ? phones.map((p, i) => kvRow(i === 0 ? 'Điện thoại:' : 'SĐT phụ:', mask ? maskPhone(p) : p, 'phone-row')).join('')
+    : kvRow('Điện thoại:', '—', 'phone-row');
+const kvRow = (k: string, v: string, cls = '') =>
+  `<div class="kv-row${cls ? ` ${cls}` : ''}"><span class="kv-label">${esc(k)}</span><span class="kv-val">${esc(v)}</span></div>`;
 
 /** Một tờ vé rước đường: cùng dữ liệu với tờ vé trung chuyển chặng đón (không có chặng). */
 export type RoadsideTicketSheet = Omit<TicketSheet, 'leg'>;

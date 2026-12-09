@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { networkQueries } from '@/entities/network';
 import { isRootAdmin, useSession } from '@/entities/session';
 import { staffQueries } from '@/entities/staff';
 import { pricingQueries } from '@/entities/pricing';
@@ -18,9 +17,7 @@ const toVal = (id: number | null) => (id == null ? NONE : String(id));
 
 /**
  * Bộ lọc nâng cao của Zone 1 (zone1AdvFilterModal của bản cũ): Trạm đi / Trạm đến / Trung chuyển đi / Trung chuyển đến.
- *  - Trạm đi / đến: "trạm có thể nhận" khai báo ở Admin > Tuyến xe theo ĐÚNG hướng / tuyến đang chọn ở Zone 1 (stationsForRoute của bản cũ):
- *    Trạm đi = trạm đi của tuyến; Trạm đến = trạm đến + trạm có thể nhận thêm khách. Chọn tuyến → chỉ tuyến đó; chỉ chọn hướng → gộp các tuyến
- *    của hướng; không chọn → mọi tuyến. Không đọc được tuyến (hoặc tuyến chưa khai báo trạm) thì như bản cũ: mọi trạm.
+ *  - Trạm đi / đến: liệt kê MỌI trạm trong hệ thống, không phụ thuộc hướng / tuyến đang chọn ở Zone 1; chỉ loại trạm đã chọn ở ô đối diện (đi ≠ đến).
  *    Cả hai ô còn phải nằm trong trạm làm việc của nhân viên (trạm gán lẻ HỢP trạm của khu vực được gán — stationScope); admin gốc không giới hạn.
  *    Không tra được trạm của nhân viên (vd. không đọc được danh sách nhân viên) thì không giới hạn thêm; backend vẫn phải lọc theo phạm vi trạm.
  *  - Trung chuyển đi / đến: điểm dừng (Admin > Trạm xe) của Trạm đi / Trạm đến đang chọn ở trên; chưa chọn trạm thì gợi ý tất cả.
@@ -30,15 +27,10 @@ const toVal = (id: number | null) => (id == null ? NONE : String(id));
 export function AdvFilterModal({
   value,
   stops,
-  directionId,
-  routeId,
   onApply,
   onClose,
 }: {
   value: TripAdvFilter;
-  /** Hướng / tuyến đang chọn ở Zone 1; null = tất cả. */
-  directionId: number | null;
-  routeId: number | null;
   stops: readonly StopOption[];
   onApply: (f: TripAdvFilter) => void;
   onClose: () => void;
@@ -48,27 +40,19 @@ export function AdvFilterModal({
   // Phạm vi trạm chỉ cần hồ sơ của chính người đăng nhập — tra riêng, không tải cả danh sách nhân viên (admin gốc không cần tra).
   const employeesQ = useQuery(staffQueries.myEmployee(!!session && !isRootAdmin(session), session?.user.id ?? '', session?.user.username ?? ''));
   const stationsQ = useQuery(staffQueries.stations());
-  const routesQ = useQuery(networkQueries.routes());
   const framesQ = useQuery(pricingQueries.priceFrames());
 
   const stations = useMemo(() => (stationsQ.status === 'success' ? stationsQ.data : []), [stationsQ]);
-  const { from: fromIds, to: toIds } = useMemo(() => {
-    if (routesQ.status !== 'success') return { from: null, to: null };
-    const routes = routesQ.data.filter((r) => (routeId != null ? r.id === routeId : directionId == null || r.directionId === directionId));
-    const from = new Set(routes.flatMap((r) => r.fromStationIds));
-    const to = new Set(routes.flatMap((r) => [...r.toStationIds, ...r.pickupStationIds]));
-    return from.size || to.size ? { from, to } : { from: null, to: null };
-  }, [routesQ, directionId, routeId]);
   const scope = stationScope(session, employeesQ, stationsQ);
-  // `otherId` = trạm ở ô đối diện: không cho chọn trùng (Trạm đi và Trạm đến phải khác nhau).
-  const optionsOf = (ids: ReadonlySet<number> | null, otherId: number | null): SelectOption[] => [
+  // Trạm đi / Trạm đến đều liệt kê MỌI trạm (trong phạm vi của nhân viên); `otherId` = trạm ở ô đối diện: không cho chọn trùng.
+  const optionsOf = (otherId: number | null): SelectOption[] => [
     { value: NONE, label: 'Tất cả trạm' },
     ...stations
-      .filter((x) => (ids == null || ids.has(x.id)) && (scope.kind !== 'limited' || scope.ids.has(x.id)) && !isSameStation(x, { id: otherId }))
+      .filter((x) => (scope.kind !== 'limited' || scope.ids.has(x.id)) && !isSameStation(x, { id: otherId }))
       .map((x) => ({ value: String(x.id), label: x.name })),
   ];
-  const fromOptions = useMemo(() => optionsOf(fromIds, draft.toStationId), [stations, fromIds, scope, draft.toStationId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toOptions = useMemo(() => optionsOf(toIds, draft.fromStationId), [stations, toIds, scope, draft.fromStationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromOptions = useMemo(() => optionsOf(draft.toStationId), [stations, scope, draft.toStationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toOptions = useMemo(() => optionsOf(draft.fromStationId), [stations, scope, draft.fromStationId]); // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (id: number) => stations.find((x) => x.id === id)?.name ?? `Trạm #${id}`;
   // Chọn điểm dừng sẽ tự điền trạm của nó: chưa chọn trạm của ô này thì bỏ các điểm dừng thuộc trạm ô đối diện (tránh trùng Trạm đi / Trạm đến).
   const stopOptions = (stationId: number | null, otherStationId: number | null): SelectOption[] => [

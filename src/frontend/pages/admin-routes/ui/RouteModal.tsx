@@ -3,7 +3,7 @@ import { byOrder, directionPath, groupByRegion, networkApi, normalizeAbbr, sugge
 import type { Direction, Errors, Region, Route, RouteField, RouteInput, Station } from '@/entities/network';
 import { useAction, useStaleGuard } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
-import { AdminModal, ak, cx, EDIT_ICON, FieldError, fieldA11y, focusFirstError, FormSection, SearchSelect, showToast } from '@/shared/ui';
+import { AdminModal, ak, cx, EDIT_ICON, FieldError, fieldA11y, focusFirstError, FormSection, OrderBadge, PickOrderList, SearchSelect, showToast } from '@/shared/ui';
 import styles from './RoutesPage.module.css';
 
 const toInput = (r: Route | null, directionId: number | null): RouteInput =>
@@ -20,12 +20,16 @@ const toInput = (r: Route | null, directionId: number | null): RouteInput =>
       }
     : { directionId, label: '', abbr: '', vehicleType: '', fromStationIds: [], toStationIds: [], pickupStationIds: [], active: true };
 
-/** Chọn trạm gom theo tỉnh (route_from/to/pickup_station): mặc định nhiều trạm (ô tick); `single` = đúng 1 trạm (ô tròn). */
+/**
+ * Chọn trạm gom theo tỉnh (route_from/to/pickup_station): mặc định nhiều trạm (ô tick); `single` = đúng 1 trạm (ô tròn).
+ * `ordered` = thứ tự tick là thứ tự xe đi qua: ô đã tick có số thứ tự, bên dưới có dòng đổi chỗ ▲▼ (giống ô Trạm có thể nhận thêm khách ở form phơi).
+ */
 function StationPicker({
   id,
   label,
   required,
   single,
+  ordered,
   hint,
   stations,
   regions,
@@ -37,6 +41,7 @@ function StationPicker({
   label: string;
   required?: boolean;
   single?: boolean;
+  ordered?: boolean;
   hint: string;
   stations: Station[];
   regions: Region[];
@@ -72,6 +77,7 @@ function StationPicker({
                     <input type={single ? 'radio' : 'checkbox'} name={single ? id : undefined} checked={value.includes(s.id)} onChange={() => toggle(s.id)} />
                     {s.name}
                     {!s.active && ' · đã tắt'}
+                    {ordered && value.includes(s.id) && <OrderBadge n={value.indexOf(s.id) + 1} />}
                   </label>
                 ))}
               </div>
@@ -81,6 +87,7 @@ function StationPicker({
           <span className={ak.hintInline}>{hint}</span>
         )}
       </div>
+      {ordered && <PickOrderList ids={value} nameOf={(sid) => stations.find((x) => x.id === sid)?.name ?? `#${sid}`} onChange={onChange} />}
       <FieldError id={id} error={error} />
     </div>
   );
@@ -244,6 +251,7 @@ export function RouteModal({
       <StationPicker
         id="rtPickup"
         label="Trạm có thể nhận thêm khách"
+        ordered
         hint={dir ? 'Lộ trình của hướng chưa có trạm.' : 'Chọn hướng trước.'}
         stations={dir ? candidates(directionPath(dir), form.pickupStationIds) : []}
         regions={regions}

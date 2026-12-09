@@ -573,6 +573,7 @@ model Trip {
   holds             SeatHold[]
   paymentOrders     PaymentOrder[]
   seatEvents        SeatEvent[]
+  cargoManifests    CargoManifest[]
 
   @@index([trip_date])
   @@index([template_id])
@@ -2031,4 +2032,164 @@ model SeatEvent {
   @@index([trip_id, id])
   @@index([created_at])
   @@map("seat_events")
+}
+
+// ===== Hàng hóa — bám Plan/ERD_HangHoa.mmd. CHECK / index một phần / trigger nằm trong migration 20261207090000_cargo. =====
+// Phơi hàng (CargoManifest) liên kết phơi vé qua trip_id; trip_id NULL = phơi hàng tự tạo. Các cột *_station_id, *_by, vehicle_id... là FK trong SQL nhưng KHÔNG khai báo quan hệ Prisma (như created_by ở trên).
+// Tiền = đồng (BigInt), luôn tròn nghìn (CHECK % 1000). plate / vehicle_type_id của phơi hàng do trigger lấy theo vehicle_id; phơi hàng gắn phơi vé phải cùng xe với phơi vé.
+model CargoManifest {
+  id              BigInt    @id @default(autoincrement())
+  trip_id         BigInt? // phơi vé (trips) đi kèm; NULL = phơi hàng độc lập
+  name            String
+  to_station_id   BigInt // MỘT trạm đến; nhiều trạm đi ở CargoManifestFromStation
+  manifest_date   DateTime  @db.Date
+  departure_time  DateTime  @db.Time(0)
+  vehicle_id      BigInt?
+  vehicle_type_id BigInt?
+  plate           String
+  driver_id       BigInt?
+  driver_name     String?
+  driver_phone    String?
+  helper_id       BigInt?
+  helper_name     String?
+  status          String    @default("open") // open | received | cancelled (CHECK)
+  arrived_at      DateTime? @db.Timestamptz
+  received_by     String?   @db.Uuid
+  cancel_reason   String?
+  cancelled_at    DateTime? @db.Timestamptz
+  cancelled_by    String?   @db.Uuid
+  created_by      String    @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz
+  updated_by      String?   @db.Uuid
+  updated_at      DateTime? @db.Timestamptz
+
+  trip   Trip?       @relation(fields: [trip_id], references: [id], onDelete: Restrict)
+  items  CargoItem[]
+  events CargoEvent[]
+  fromStations CargoManifestFromStation[]
+
+  @@index([manifest_date(sort: Desc)])
+  @@index([plate])
+  @@map("cargo_manifests")
+}
+
+model CargoManifestFromStation {
+  manifest_id BigInt
+  station_id  BigInt
+  seq         Int    @default(0)
+
+  manifest CargoManifest @relation(fields: [manifest_id], references: [id], onDelete: Cascade)
+
+  @@id([manifest_id, station_id])
+  @@map("cargo_manifest_from_stations")
+}
+
+model CargoItem {
+  id                    BigInt    @id @default(autoincrement())
+  code                  String    @unique @default(dbgenerated("('DH'::text || lpad((nextval('cargo_code_seq'::regclass))::text, 6, '0'::text))"))
+  parent_item_id        BigInt?
+  category              String    @default("goods") // goods | cash | hot | partner_cash | baga (CHECK)
+  name                  String
+  quantity              Int
+  original_quantity     Int
+  unit                  String    @default("cái")
+  money_amount          BigInt    @default(0)
+  length_cm             Decimal?  @db.Decimal(8, 2)
+  width_cm              Decimal?  @db.Decimal(8, 2)
+  height_cm             Decimal?  @db.Decimal(8, 2)
+  weight_kg             Decimal?  @db.Decimal(10, 2)
+  note                  String?
+  sender_name           String?
+  sender_phone          String?
+  receiver_name         String?
+  receiver_phone        String?
+  ticket_id             BigInt? // baga của vé nào
+  direction_id          BigInt?
+  order_from_station_id BigInt
+  order_to_station_id   BigInt
+  fee                   BigInt    @default(0)
+  cod_amount            BigInt    @default(0)
+  pickup_address        String?
+  pickup_fee            BigInt    @default(0)
+  delivery_address      String?
+  delivery_fee          BigInt    @default(0)
+  status                String    @default("pending") // pending | in_transit | delivered | returned | unreceived (CHECK)
+  manifest_id           BigInt?
+  transferred_at        DateTime? @db.Timestamptz
+  transferred_by        String?   @db.Uuid
+  arrived_at            DateTime? @db.Timestamptz
+  arrived_by            String?   @db.Uuid
+  delivered_at          DateTime? @db.Timestamptz
+  delivered_by          String?   @db.Uuid
+  cod_collected         BigInt?
+  returned_at           DateTime? @db.Timestamptz
+  returned_by           String?   @db.Uuid
+  return_reason         String?
+  created_station_id    BigInt
+  created_by            String    @db.Uuid
+  created_at            DateTime  @default(now()) @db.Timestamptz
+  updated_by            String?   @db.Uuid
+  updated_at            DateTime? @db.Timestamptz
+  deleted_at            DateTime? @db.Timestamptz
+  deleted_by            String?   @db.Uuid
+  delete_reason         String?
+
+  parent   CargoItem?       @relation("CargoSplit", fields: [parent_item_id], references: [id])
+  children CargoItem[]      @relation("CargoSplit")
+  manifest CargoManifest?   @relation(fields: [manifest_id], references: [id], onDelete: Restrict)
+  payments CargoPayment[]
+  events   CargoEvent[]
+
+  @@index([manifest_id])
+  @@index([created_at(sort: Desc)])
+  @@map("cargo_items")
+}
+
+model CargoPayment {
+  id         BigInt   @id @default(autoincrement())
+  item_id    BigInt
+  kind       String // freight | pickup_fee | delivery_fee | cod | refund (CHECK)
+  amount     BigInt
+  method     String // Tiền mặt | Chuyển khoản (CHECK)
+  reference  String?
+  station_id BigInt
+  created_by String   @db.Uuid
+  paid_at    DateTime @default(now()) @db.Timestamptz
+
+  item CargoItem @relation(fields: [item_id], references: [id])
+
+  @@index([item_id])
+  @@map("cargo_payments")
+}
+
+model CargoEvent {
+  id          BigInt   @id @default(autoincrement())
+  item_id     BigInt
+  event       String // created | edited | transferred | removed | arrived | delivered | returned | unreceived | split | deleted (CHECK)
+  manifest_id BigInt?
+  quantity    Int?
+  note        String?
+  created_by  String   @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz
+
+  item     CargoItem      @relation(fields: [item_id], references: [id])
+  manifest CargoManifest? @relation(fields: [manifest_id], references: [id], onDelete: SetNull)
+
+  @@index([item_id, created_at])
+  @@map("cargo_events")
+}
+
+model CargoStationNetting {
+  id              BigInt   @id @default(autoincrement())
+  kind            String // pay | reroute (CHECK)
+  from_station_id BigInt
+  to_station_id   BigInt
+  via_station_id  BigInt?
+  amount          BigInt
+  note            String?
+  created_by      String   @db.Uuid
+  created_at      DateTime @default(now()) @db.Timestamptz
+
+  @@index([from_station_id, to_station_id])
+  @@map("cargo_station_nettings")
 }

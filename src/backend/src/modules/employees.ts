@@ -11,7 +11,7 @@ import type { Employee, EmployeeScopeRegion, EmployeeStation, Prisma } from '@pr
 import { Db, PrismaService } from '../prisma.service';
 import { assertFresh, conflict, forbidden, invalid, notFound } from '../common/api-error';
 import { ActivityService, revokeSessions } from '../common/activity';
-import { Auth, AuthCtx, RequirePermission } from '../common/auth';
+import { AnyStaff, Auth, AuthCtx, RequirePermission } from '../common/auth';
 import { HR_READ, assertCeiling, assertScope, isProtectedType, typePermissions } from '../common/hr-access';
 import { emailError, employeeCode, minus, sameSet } from '../common/hr-rules';
 import { IdPipe } from '../common/id.pipe';
@@ -21,6 +21,8 @@ const MAX_ID = Number.MAX_SAFE_INTEGER;
 const cleanName = (s: string) => s.trim().replace(/\s+/g, ' ');
 /** Danh sách nhân viên còn cần cho màn Trạm xe (báo trạm, tỉnh đang có nhân viên làm việc); màn Tuyến xe không gọi API này. */
 const EMPLOYEE_READ = ['manage_hr', 'manage_accounts', 'manage_stations'] as const;
+/** Quyền Đặt vé / Trung chuyển: được đọc hồ sơ CỦA CHÍNH MÌNH (trạm / khu vực) để màn Đặt vé giới hạn bộ lọc. */
+const SELF_READ = ['book_ticket', 'sell_ticket', 'view_transship', 'transship_pickup', 'transship_assign', 'print_transship_list', 'print_transship_ticket'] as const;
 
 // Tham số tùy chọn của GET /admin/employees: không gửi gì = trả hết như cũ; có `limit` thì cắt trang (`offset` bắt đầu từ 0), `q` lọc theo mã / tên / SĐT / tài khoản.
 class ListQuery {
@@ -343,9 +345,12 @@ export class EmployeesController {
 
   @RequirePermission(...HR_READ) @Get('employment-statuses')
   statuses() { return this.employees.statuses(); }
-  @RequirePermission(...EMPLOYEE_READ) @Get('employees')
-  async list(@Query() q: ListQuery, @Res({ passthrough: true }) res: Response) {
-    const { items, total } = await this.employees.list(q);
+  // Người không có quyền nhân sự (nhân viên bán vé / trung chuyển) vẫn gọi được nhưng CHỈ nhận hồ sơ của chính mình: màn Đặt vé cần trạm / khu vực của người đăng nhập để giới hạn bộ lọc (C31); không lộ nhân viên khác.
+  @AnyStaff() @Get('employees')
+  async list(@Auth() ctx: AuthCtx, @Query() q: ListQuery, @Res({ passthrough: true }) res: Response) {
+    const hr = ctx.isAdmin || EMPLOYEE_READ.some((k) => ctx.permissions.includes(k));
+    if (!hr && !SELF_READ.some((k) => ctx.permissions.includes(k))) throw forbidden();
+    const { items, total } = await this.employees.list(hr ? q : { ids: ctx.employeeId == null ? '0' : String(ctx.employeeId) });
     if (total != null) res.setHeader('X-Total-Count', String(total)); // FE đọc để chia trang
     return items;
   }

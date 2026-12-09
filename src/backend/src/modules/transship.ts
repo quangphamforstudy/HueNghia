@@ -142,6 +142,9 @@ export class TransshipService {
     if (!ctx.isAdmin && !keys.some((k) => ctx.permissions.includes(k))) throw forbidden(`Bạn không có quyền thực hiện thao tác này (cần ${keys.join(' hoặc ')}).`);
   }
   private inScope = (vis: Visible, stationId: bigint | null) => vis == null || (stationId != null && vis.has(Number(stationId)));
+  /** Vé: thấy khi trạm bán / nhập thuộc phạm vi, HOẶC trạm đi / đến của khách thuộc phạm vi (tổng đài trạm đón / trả phải thấy khách của mình dù vé do admin / trạm khác bán). */
+  private ticketInScope = (vis: Visible, stationId: bigint | null, t: { from_station_id: bigint | null; to_station_id: bigint | null }) =>
+    this.inScope(vis, stationId) || this.inScope(vis, t.from_station_id) || this.inScope(vis, t.to_station_id);
 
   private async run<T>(ctx: AuthCtx, fn: (tx: Db, a: Actor) => Promise<T>): Promise<T> {
     try {
@@ -175,7 +178,7 @@ export class TransshipService {
       if (!tk) throw notFound('Không tìm thấy vé trung chuyển.');
       const pr = await this.pickupOfTicket(tx, id, tk.group_ticket_id);
       const stationId = pr?.station_id ?? tk.selling_station_id;
-      if (!this.inScope(vis, stationId)) throw forbidden('Dòng này thuộc trạm bạn không xem được.');
+      if (!this.ticketInScope(vis, stationId, tk)) throw forbidden('Dòng này thuộc trạm bạn không xem được.');
       const hasDropoffAddress = !!tk.dropoff_address?.trim();
       if (t.leg === 'dropoff' && !hasDropoffAddress) throw invalid('VALIDATION_ERROR', 'Vé này không có điểm trả.');
       // Chặng đón chỉ có với vé Trung chuyển (hoặc vé sinh từ Rước liền); chặng trả có với mọi loại khách có địa chỉ trả.
@@ -276,7 +279,7 @@ export class TransshipService {
     const out: Record<string, unknown>[] = [];
     for (const t of tickets) {
       const pr = prOfTicket.get(t.id);
-      if (!this.inScope(vis, pr?.station_id ?? t.selling_station_id)) continue;
+      if (!this.ticketInScope(vis, pr?.station_id ?? t.selling_station_id, t)) continue;
       const mine = assigns.filter((a) => a.ticket_id === t.id);
       const pickup = mine.find((a) => a.leg === 'pickup');
       const dropoff = mine.find((a) => a.leg === 'dropoff');

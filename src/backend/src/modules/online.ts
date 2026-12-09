@@ -18,6 +18,7 @@ import { readCustomer, requireCustomer, zaloStatusOf, type CustomerCtx } from '.
 import { assertNotLimited, recordFailure } from '../common/rate-limit';
 import { customerOf, snapshotTicket } from '../common/ticket-core';
 import { buildPayUrl, buildQueryBody, buildRefundBody, isPaid, verifyApiResponse, verifyQuery, type Params } from '../common/vnpay';
+import * as qr from '../common/vnpayqr';
 
 const MAX_ID = Number.MAX_SAFE_INTEGER;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -90,8 +91,9 @@ class AdminOrdersQuery {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
 }
 
-type Provider = { id: number; env: string; base: string; payPath: string; apiPath: string; tmn: string; secret: string; version: string; locale: string; orderType: string; returnUrl: string; timeoutMs: number; minAmount: number | null; maxAmount: number | null };
-type Fields = { txnRef: string; amountVnd: number; paid: boolean; userCancelled: boolean; transNo: string | null; channel: string | null; code: string; message: string; tmn: string | null };
+type QrCfg = { appId: string; merchantName: string; merchantType: string; masterMerCode: string; terminalId: string; createPath: string; checkPath: string; refundPath: string; createSecret: string; checkSecret: string; refundSecret: string; notifySecret: string; notifyIps: string[] };
+type Provider = { kind: 'redirect' | 'qr'; qr?: QrCfg; id: number; env: string; base: string; payPath: string; apiPath: string; tmn: string; secret: string; version: string; locale: string; orderType: string; returnUrl: string; timeoutMs: number; minAmount: number | null; maxAmount: number | null };
+type Fields = { paidAt?: Date | null; txnRef: string; amountVnd: number; paid: boolean; userCancelled: boolean; transNo: string | null; channel: string | null; code: string; message: string; tmn: string | null };
 type OrderRow = { id: bigint; order_code: string; guest_session_id: bigint; customer_id: bigint | null; trip_id: bigint; contact_phone: string; contact_name: string; contact_email: string | null; status: string; total_amount_vnd: bigint; client_ip: string; paid_at: Date | null; created_at: Date };
 const ORDER_COLS = 'id, order_code, guest_session_id, customer_id, trip_id, contact_phone, contact_name, contact_email, status, total_amount_vnd, client_ip::text AS client_ip, paid_at, created_at';
 /** Người gọi: khách đã đăng nhập và / hoặc phiên khách ẩn danh. Đơn có chủ (customer_id) chỉ chủ tài khoản được thao tác; đơn cũ (không chủ) vẫn theo phiên khách. */
@@ -120,6 +122,8 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
   /** Cổng đang bật của môi trường hiện tại (ONLINE_PAYMENT_ENV, mặc định sandbox; production khi NODE_ENV=production). Khóa bí mật lấy từ biến môi trường `${secret_ref}_HASH_SECRET` (R17). */
   private async provider(): Promise<Provider> {
     const env = process.env.ONLINE_PAYMENT_ENV ?? (process.env.NODE_ENV === 'production' ? 'production' : 'sandbox');
+    // ONLINE_PAYMENT_PROVIDER=VNPAY_QR: thanh toán bằng QR của MMS (khách quét QR bằng app ngân hàng); mặc định VNPAY (chuyển sang cổng VNPAY).
+    if ((process.env.ONLINE_PAYMENT_PROVIDER ?? '').toUpperCase() === 'VNPAY_QR') return this.qrProvider(env);
     const p = await this.db.paymentProvider.findFirst({ where: { code: 'VNPAY', environment: env, is_active: true } });
     const secret = p ? process.env[`${p.secret_ref}_HASH_SECRET`] : undefined;
     const tmn = p ? (p.merchant_code ?? process.env[`${p.secret_ref}_TMN_CODE`]) : undefined;
@@ -127,9 +131,42 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
     const cfg = (p.config ?? {}) as Record<string, string>;
     const api = (process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 8080}`).replace(/\/+$/, '');
     return {
-      id: p.id, env, base: p.api_base_url, payPath: cfg.pay_path ?? '/paymentv2/vpcpay.html', apiPath: cfg.api_path ?? '/merchant_webapi/api/transaction', tmn, secret, version: cfg.version ?? '2.1.0',
+      kind: 'redirect' as const, id: p.id, env, base: p.api_base_url, payPath: cfg.pay_path ?? '/paymentv2/vpcpay.html', apiPath: cfg.api_path ?? '/merchant_webapi/api/transaction', tmn, secret, version: cfg.version ?? '2.1.0',
       locale: cfg.locale ?? 'vn', orderType: cfg.order_type ?? 'other', returnUrl: p.return_url ?? `${api}/api/payments/vnpay/return`, timeoutMs: p.request_timeout_seconds * 1000, minAmount: p.min_amount_vnd, maxAmount: p.max_amount_vnd,
     };
+  }
+
+  /** Cổng VNPAY-QR của môi trường hiện tại. Khóa nằm trong biến môi trường `${secret_ref}_APP_ID / _CREATE_SECRET / _CHECK_SECRET / _REFUND_SECRET / _NOTIFY_SECRET` (+ `_NOTIFY_IPS` tùy chọn, ngăn cách bằng dấu phẩy). */
+  private async qrProvider(env: string): Promise<Provider> {
+    const p = await this.db.paymentProvider.findFirst({ where: { code: 'VNPAY_QR', environment: env, is_active: true } });
+    const ref = p?.secret_ref ?? '';
+    const e = (k: string) => process.env[`${ref}_${k}`] ?? '';
+    const cfg = (p?.config ?? {}) as Record<string, string>;
+    const q: QrCfg = {
+      appId: e('APP_ID'), merchantName: cfg.merchant_name ?? '', merchantType: cfg.merchant_type ?? '', masterMerCode: cfg.master_mer_code ?? 'A000000775', terminalId: cfg.terminal_id ?? '',
+      createPath: cfg.create_path ?? '/QRCreateAPIRestV2/rest/CreateQrcodeApi/createQrcode', checkPath: cfg.check_path ?? '/CheckTransaction/rest/api/CheckTrans', refundPath: cfg.refund_path ?? '/mms/refund',
+      createSecret: e('CREATE_SECRET'), checkSecret: e('CHECK_SECRET'), refundSecret: e('REFUND_SECRET'), notifySecret: e('NOTIFY_SECRET'), notifyIps: e('NOTIFY_IPS').split(',').map((x) => x.trim()).filter(Boolean),
+    };
+    if (!p || !p.merchant_code || !q.appId || !q.createSecret || !q.checkSecret || !q.notifySecret || !q.terminalId || !q.merchantType || !q.merchantName) throw new ApiError(503, 'UNAVAILABLE', 'Cổng thanh toán chưa được cấu hình, vui lòng thử lại sau.');
+    return { kind: 'qr', qr: q, id: p.id, env, base: p.api_base_url, payPath: '', apiPath: '', tmn: p.merchant_code, secret: q.createSecret, version: '', locale: '', orderType: '', returnUrl: '', timeoutMs: p.request_timeout_seconds * 1000, minAmount: p.min_amount_vnd, maxAmount: p.max_amount_vnd };
+  }
+
+  /** Tạo QR cho một lần thử thanh toán (CreateQRCode, payType 03, billNumber = mã lần thử); trả chuỗi QR để frontend vẽ. */
+  private async createQr(p: Provider, ref: string, amountVnd: number, expiresAt: Date): Promise<string> {
+    const q = p.qr as QrCfg;
+    const body = qr.buildCreateQrBody({ appId: q.appId, secret: q.createSecret, merchantName: q.merchantName, merchantCode: p.tmn, terminalId: q.terminalId, merchantType: q.merchantType, masterMerCode: q.masterMerCode, billNumber: ref, amountVnd, expiresAt });
+    const r = await this.callApi(p, body as Params, q.createPath, 'text/plain');
+    const j = (r.kind === 'http' ? r.json : null) as qr.Dict | null;
+    const sigOk = !!j && qr.verifyCreateQrResponse(j, q.createSecret);
+    await this.apiLog(p, { operation: 'build_checkout', method: 'POST', status: r.kind === 'http' ? r.status : null, req: { bill_number: ref, amount_vnd: String(amountVnd), exp_date: String(body.expDate) }, res: j ? { code: j.code, message: j.message } : undefined, ms: r.ms, result: r.kind !== 'http' ? (r.kind === 'timeout' ? 'timeout' : 'network_error') : !j ? 'provider_error' : sigOk ? 'ok' : 'bad_signature', error: r.kind !== 'http' ? r.error : undefined });
+    if (!j || r.kind !== 'http') throw new ApiError(503, 'UNAVAILABLE', 'Cổng thanh toán đang bận, vui lòng thử lại sau.');
+    if (!sigOk) throw new ApiError(502, 'PROVIDER_ERROR', 'Cổng thanh toán trả dữ liệu không hợp lệ, vui lòng thử lại sau.');
+    if (j.code !== '00' || typeof j.data !== 'string' || !j.data) throw new ApiError(502, 'PROVIDER_ERROR', `Cổng thanh toán từ chối tạo mã QR (${String(j.code)}).`);
+    return j.data;
+  }
+
+  private payResponse(p: Provider, stored: string, expiresAt: Date) {
+    return p.kind === 'qr' ? { provider: 'vnpay_qr', checkout_url: null, qr_data: stored, expires_at: expiresAt.toISOString() } : { provider: 'vnpay', checkout_url: stored, expires_at: expiresAt.toISOString() };
   }
 
   private async apiLog(p: Provider, o: { txnId?: bigint | null; refundId?: bigint | null; operation: 'build_checkout' | 'query_payment' | 'refund'; method?: string; status?: number | null; req?: Params; res?: unknown; ms?: number; result: 'ok' | 'provider_error' | 'timeout' | 'network_error' | 'bad_signature'; error?: string }) {
@@ -140,10 +177,10 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** POST JSON tới API cổng (QueryDr / Refund) có hạn chờ; trả { status, json } hoặc loại lỗi. */
-  private async callApi(p: Provider, body: Params) {
+  private async callApi(p: Provider, body: Params, path = p.apiPath, contentType = 'application/json') {
     const t0 = Date.now();
     try {
-      const r = await fetch(`${p.base.replace(/\/+$/, '')}${p.apiPath}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(p.timeoutMs) });
+      const r = await fetch(`${p.base.replace(/\/+$/, '')}${path}`, { method: 'POST', headers: { 'Content-Type': contentType }, body: JSON.stringify(body), signal: AbortSignal.timeout(p.timeoutMs) });
       const json = (await r.json().catch(() => null)) as Params | null;
       return { kind: 'http' as const, status: r.status, json, ms: Date.now() - t0 };
     } catch (e) {
@@ -554,20 +591,20 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
         return null;
       }
       const open = await tx.paymentTransaction.findFirst({ where: { payment_order_id: o.id, status: { in: ['created', 'pending'] } } });
-      if (open && open.expires_at.getTime() > Date.now() + 30_000 && open.checkout_url) return { checkout_url: open.checkout_url, expires_at: open.expires_at.toISOString() };
+      if (open && open.expires_at.getTime() > Date.now() + 30_000 && open.checkout_url) return this.payResponse(p, open.checkout_url, open.expires_at);
       if (open) await tx.paymentTransaction.update({ where: { id: open.id }, data: { status: 'expired', checkout_url: null } });
       const amount = Number(cur.total_amount_vnd);
       if ((p.minAmount != null && amount < p.minAmount) || (p.maxAmount != null && amount > p.maxAmount)) throw invalid('VALIDATION_ERROR', 'Số tiền đơn nằm ngoài giới hạn của cổng thanh toán.');
       const n = await tx.paymentTransaction.count({ where: { payment_order_id: o.id } });
       const merchantRef = `${o.order_code}T${n + 1}`;
       const expires = new Date(holdUntil); // không vượt hạn giữ (R4); thử lại không kéo dài hạn giữ
-      const url = buildPayUrl({
+      const url = p.kind === 'qr' ? await this.createQr(p, merchantRef, amount, expires) : buildPayUrl({
         baseUrl: p.base, payPath: p.payPath, tmnCode: p.tmn, secret: p.secret, version: p.version, locale: p.locale, orderType: p.orderType, txnRef: merchantRef, amountVnd: amount,
         orderInfo: `Thanh toan ve Hue Nghia don ${o.order_code}`, returnUrl: p.returnUrl, ip: who.ip, createdAt: new Date(), expiresAt: expires,
       });
       const txn = await tx.paymentTransaction.create({ data: { payment_order_id: o.id, provider_id: p.id, merchant_ref: merchantRef, amount_vnd: BigInt(amount), status: 'pending', checkout_url: url, expires_at: expires } });
       await tx.paymentApiLog.create({ data: { provider_id: p.id, payment_txn_id: txn.id, operation: 'build_checkout', request_body: { txn_ref: merchantRef, amount_vnd: amount, expires_at: expires.toISOString() }, result: 'ok' } });
-      return { checkout_url: url, expires_at: expires.toISOString() };
+      return this.payResponse(p, url, expires);
     }, { timeout: 30_000 });
     if (!r) throw conflict('ORDER_EXPIRED', 'Đơn đã hết hạn giữ chỗ, vui lòng chọn ghế lại.');
     return r;
@@ -611,7 +648,7 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
       const now = Date.now();
       const canApply = !applied && order.status === 'awaiting_payment' && tickets.length > 0 && tickets.every((t) => (t.hold_expires_at?.getTime() ?? 0) > now)
         && trip.status === 'open' && !trip.manifest && departAt(trip.trip_date, trip.departure_time).getTime() > now;
-      const base = { status: 'succeeded', provider_trans_no: f.transNo, pay_channel: f.channel, checkout_url: null, confirmed_at: new Date(), failure_code: null, failure_message: null };
+      const base = { status: 'succeeded', provider_trans_no: f.transNo, pay_channel: f.channel, checkout_url: null, confirmed_at: f.paidAt ?? new Date(), failure_code: null, failure_message: null };
       if (canApply) {
         const a = await systemActor(tx, 'system_online', tickets[0].from_station_id ?? tickets[0].booked_station_id);
         await tx.paymentTransaction.update({ where: { id: txn.id }, data: { ...base, disposition: 'applied_to_order' } });
@@ -714,6 +751,7 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
     const p = await this.provider();
     const t = await this.db.paymentTransaction.findUniqueOrThrow({ where: { id: txnId } });
     await this.db.paymentTransaction.update({ where: { id: t.id }, data: { last_polled_at: new Date() } });
+    if (p.kind === 'qr') return this.reconcileQr(p, t);
     const body = buildQueryBody({ requestId: randomUUID().replace(/-/g, ''), version: p.version, tmnCode: p.tmn, secret: p.secret, txnRef: t.merchant_ref, transactionDate: t.created_at, ip: '127.0.0.1', now: new Date() });
     const r = await this.callApi(p, body);
     if (r.kind !== 'http') {
@@ -740,6 +778,18 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
 
   // ---------- hoàn tiền ngoại lệ (R7) ----------
 
+  private async markRefunded(refundId: bigint, paymentTxnId: bigint, providerRef: string | null) {
+    await this.db.$transaction(async (tx) => {
+      await tx.paymentRefund.update({ where: { id: refundId }, data: { status: 'succeeded', completed_at: new Date(), provider_refund_ref: providerRef } });
+      const txn = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: paymentTxnId }, select: { payment_order_id: true } });
+      await tx.$queryRaw`SELECT id FROM payment_orders WHERE id = ${txn.payment_order_id} FOR UPDATE`;
+      const [left] = await tx.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM payment_transactions t LEFT JOIN payment_refunds f ON f.payment_txn_id = t.id
+        WHERE t.payment_order_id = ${txn.payment_order_id} AND t.disposition IN ('late_payment', 'duplicate_payment') AND COALESCE(f.status, 'none') <> 'succeeded'`;
+      if (left.n === 0) await tx.paymentOrder.updateMany({ where: { id: txn.payment_order_id, status: 'needs_refund' }, data: { status: 'refunded' } }); // đơn paid hoàn khoản dư vẫn paid
+    });
+  }
+
   async runRefund(refundId: bigint) {
     const claimed = await this.db.paymentRefund.updateMany({ where: { id: refundId, status: 'requested' }, data: { status: 'submitted' } });
     if (claimed.count !== 1) return;
@@ -751,6 +801,7 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
       await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'requested' } }); // chưa cấu hình cổng: job thử lại sau
       return;
     }
+    if (p.kind === 'qr') return this.refundQr(p, refundId, r);
     const body = buildRefundBody({
       requestId: randomUUID().replace(/-/g, ''), version: p.version, tmnCode: p.tmn, secret: p.secret, txnRef: r.txn.merchant_ref, transactionDate: r.txn.created_at, ip: '127.0.0.1', now: new Date(),
       amountVnd: Number(r.amount_vnd), transactionNo: r.txn.provider_trans_no ?? '0', createBy: 'system_scheduler', reason: r.reason,
@@ -769,18 +820,125 @@ export class OnlineService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     if (j.vnp_ResponseCode === '00') {
-      await this.db.$transaction(async (tx) => {
-        await tx.paymentRefund.update({ where: { id: refundId }, data: { status: 'succeeded', completed_at: new Date(), provider_refund_ref: j.vnp_TransactionNo ?? null } });
-        const txn = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: r.payment_txn_id }, select: { payment_order_id: true } });
-        await tx.$queryRaw`SELECT id FROM payment_orders WHERE id = ${txn.payment_order_id} FOR UPDATE`;
-        const [left] = await tx.$queryRaw<{ n: number }[]>`
-          SELECT count(*)::int AS n FROM payment_transactions t LEFT JOIN payment_refunds f ON f.payment_txn_id = t.id
-          WHERE t.payment_order_id = ${txn.payment_order_id} AND t.disposition IN ('late_payment', 'duplicate_payment') AND COALESCE(f.status, 'none') <> 'succeeded'`;
-        if (left.n === 0) await tx.paymentOrder.updateMany({ where: { id: txn.payment_order_id, status: 'needs_refund' }, data: { status: 'refunded' } }); // đơn paid hoàn khoản dư vẫn paid
-      });
+      await this.markRefunded(refundId, r.payment_txn_id, j.vnp_TransactionNo ?? null);
     } else {
       await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'failed', failure_message: `VNPAY từ chối (${j.vnp_ResponseCode ?? '?'}): ${j.vnp_Message ?? ''}`.slice(0, 500) } });
     }
+  }
+
+  // ---------- VNPAY-QR: thông báo thanh toán, đối soát CheckTrans, hoàn tiền ----------
+
+  /** VNPAY gọi vào khi khách đã trả (đặc tả 4.2). Mã trả: 00 xong, 03 đơn đã thanh toán, 04 không thấy / lỗi, 06 sai chữ ký, 07 sai số tiền (kèm data.amount), 09 QR hết hạn, 10 IP không cho phép. Mã khác 00 = VNPAY hoàn tiền cho khách. */
+  async qrNotify(b: qr.Dict, ip: string) {
+    const res = (code: string, message: string, data?: object) => ({ code, message, ...(data ? { data } : {}) });
+    // Chống dò checksum: một IP gửi sai chữ ký / sai IP quá 5 lần trong 15 phút thì bị từ chối tạm (VNPAY gọi đúng thì không bị tính).
+    const limitKey = `vnpayqr-notify|${ip}`;
+    try {
+      assertNotLimited(limitKey);
+    } catch {
+      return res('10', 'Quá nhiều yêu cầu sai, thử lại sau');
+    }
+    let p: Provider;
+    try {
+      p = await this.qrProvider(process.env.ONLINE_PAYMENT_ENV ?? (process.env.NODE_ENV === 'production' ? 'production' : 'sandbox'));
+    } catch {
+      return res('04', 'Cổng thanh toán chưa được cấu hình');
+    }
+    const q = p.qr as QrCfg;
+    const str = (k: string) => (b[k] == null ? '' : String(b[k]));
+    const valid = qr.verifyNotify(b, q.notifySecret);
+    const ipOk = q.notifyIps.length === 0 || q.notifyIps.includes(ip.replace(/^::ffff:/, ''));
+    const { checksum: _c, mobile: _m, accountNo: _a, secretKey: _s, ...safe } = b;
+    const ev = await this.db.paymentWebhookEvent.create({
+      data: { provider_id: p.id, event_key: createHash('sha256').update([str('txnId'), str('qrTrace'), str('code')].join('|')).digest('hex'), signature_valid: valid && ipOk, payload: safe as object, result: valid && ipOk ? 'received' : 'rejected', error_text: !ipOk ? `IP ${ip} không nằm trong danh sách cho phép` : valid ? null : 'Sai checksum' },
+    });
+    if (!ipOk || !valid) recordFailure(limitKey);
+    if (!ipOk) return res('10', 'IP không được truy cập');
+    if (!valid) return res('06', 'sai thông tin xác thực');
+    const f: Fields = { txnRef: str('txnId'), amountVnd: Math.round(Number(str('amount'))), paid: str('code') === '00', userCancelled: false, transNo: str('qrTrace') || null, channel: str('bankCode') || null, code: str('code'), message: str('message'), tmn: null, paidAt: qr.parsePayDate(str('payDate')) };
+    const close = (result: 'processed' | 'ignored' | 'rejected' | 'error', txnId: bigint | null, error?: string) => this.db.paymentWebhookEvent.update({ where: { id: ev.id }, data: { payment_txn_id: txnId, result, processed_at: new Date(), error_text: error ?? null } }).catch(() => undefined);
+    try {
+      const t = await this.db.paymentTransaction.findUnique({ where: { provider_id_merchant_ref: { provider_id: p.id, merchant_ref: f.txnRef } }, include: { order: { select: { status: true } } } });
+      const sameTerminal = !str('terminalId') || str('terminalId') === q.terminalId; // thông báo của terminal khác (không phải của mình) → coi như không thấy đơn
+      if (!t || !sameTerminal || (str('merchantCode') && str('merchantCode') !== p.tmn)) { await close('ignored', t?.id ?? null, 'Không thấy lần thử thanh toán'); return res('04', 'Không tìm thấy đơn hàng', { txnId: f.txnRef }); }
+      if (!f.paid) { await close('ignored', t.id, `VNPAY báo trừ tiền không thành công (${f.code})`); return res('04', 'Giao dịch trừ tiền không thành công', { txnId: f.txnRef }); }
+      // qrTrace là số trace duy nhất của VNPAY: đã gắn cho lần thử KHÁC thì thông báo này là giả / lặp sai, không áp.
+      const trace = f.transNo ? await this.db.paymentTransaction.findFirst({ where: { provider_id: p.id, provider_trans_no: f.transNo, id: { not: t.id } }, select: { id: true } }) : null;
+      if (trace) { await close('rejected', t.id, `qrTrace ${f.transNo} đã gắn cho giao dịch khác`); return res('04', 'qrTrace đã được dùng cho giao dịch khác', { txnId: f.txnRef }); }
+      if (t.status === 'succeeded' || t.order.status === 'paid') { await close('ignored', t.id, 'Đơn đã thanh toán'); return res('03', 'Đơn hàng đã được thanh toán', { txnId: f.txnRef }); }
+      if (f.amountVnd !== Number(t.amount_vnd)) { await this.applyResult(p, f); await close('rejected', t.id, `VNPAY báo ${f.amountVnd}, đơn ${t.amount_vnd}`); return res('07', 'số tiền không chính xác', { amount: String(t.amount_vnd) }); }
+      if (t.order.status !== 'awaiting_payment' || t.expires_at.getTime() < Date.now()) { await close('rejected', t.id, 'QR hết hạn / đơn đã đóng: không nhận, để VNPAY hoàn tiền cho khách'); return res('09', 'QR hết hạn thanh toán', { txnId: f.txnRef }); }
+      await this.applyResult(p, f);
+      const after = await this.db.paymentTransaction.findUniqueOrThrow({ where: { id: t.id }, select: { disposition: true } });
+      await close('processed', t.id);
+      if (after.disposition === 'duplicate_payment') return res('03', 'Đơn hàng đã được thanh toán', { txnId: f.txnRef });
+      if (after.disposition === 'late_payment') return res('09', 'QR hết hạn thanh toán', { txnId: f.txnRef });
+      return res('00', 'đặt hàng thành công', { txnId: f.txnRef });
+    } catch (e) {
+      await close('error', null, (e as Error).message.slice(0, 500));
+      this.log.error(`Thông báo VNPAY-QR lỗi xử lý: ${(e as Error).message}`);
+      return res('05', 'đơn hàng đang được xử lí', { txnId: f.txnRef }); // VNPAY sẽ gọi lại / đối soát
+    }
+  }
+
+  /** Hỏi CheckTrans kết quả một lần thử đang mở (thử cả ngày tạo và ngày hiện tại) rồi áp kết quả; hết hạn mà VNPAY không thấy thì đóng lần thử. */
+  private async reconcileQr(p: Provider, t: { id: bigint; merchant_ref: string; created_at: Date; expires_at: Date }) {
+    const q = p.qr as QrCfg;
+    const days = [...new Set([qr.checkDate(t.created_at), qr.checkDate(new Date())])];
+    for (const day of days) {
+      const payDate = day === qr.checkDate(t.created_at) ? t.created_at : new Date();
+      const body = qr.buildCheckTransBody({ secret: q.checkSecret, merchantCode: p.tmn, terminalId: q.terminalId, txnId: t.merchant_ref, payDate });
+      const r = await this.callApi(p, body as Params, q.checkPath);
+      if (r.kind !== 'http') {
+        await this.apiLog(p, { txnId: t.id, operation: 'query_payment', method: 'POST', req: { txn_id: t.merchant_ref, pay_date: day }, ms: r.ms, result: r.kind === 'timeout' ? 'timeout' : 'network_error', error: r.error });
+        return;
+      }
+      const j = (r.json ?? null) as qr.Dict | null;
+      const found = j?.code === '00';
+      const sigOk = !found || (!!j && qr.verifyCheckTransResponse(j, q.checkSecret));
+      await this.apiLog(p, { txnId: t.id, operation: 'query_payment', method: 'POST', status: r.status, req: { txn_id: t.merchant_ref, pay_date: day }, res: j ? { code: j.code, message: j.message } : undefined, ms: r.ms, result: !j ? 'provider_error' : sigOk ? 'ok' : 'bad_signature' });
+      if (!j || !sigOk) return;
+      if (found) {
+        await this.applyResult(p, { txnRef: t.merchant_ref, amountVnd: Math.round(Number(j.debitAmount)), paid: true, userCancelled: false, transNo: j.qrTrace == null ? null : String(j.qrTrace), channel: j.bankCode == null ? null : String(j.bankCode), code: '00', message: String(j.message ?? ''), tmn: null, paidAt: qr.parsePayDate(String(j.payDate ?? '')) });
+        return;
+      }
+      if (j.code === '04') { // giao dịch thất bại
+        await this.db.paymentTransaction.updateMany({ where: { id: t.id, status: { in: ['created', 'pending'] } }, data: { status: 'failed', failure_code: '04', failure_message: String(j.message ?? '').slice(0, 300), checkout_url: null, confirmed_at: new Date() } });
+        return;
+      }
+      if (j.code !== '01') return; // 05 / 08 nghi vấn, 99 lỗi: để lần đối soát sau
+    }
+    await this.expireIfDue(t.id, t.expires_at); // cả hai ngày đều "không tìm thấy": khách chưa trả
+  }
+
+  /** Hoàn tiền qua MerchantRefund (checksum nối liền, secretKey ở đầu). Hoàn toàn phần khi hoàn đủ số tiền giao dịch, ngược lại hoàn một phần. */
+  private async refundQr(p: Provider, refundId: bigint, r: { reason: string; amount_vnd: bigint; payment_txn_id: bigint; txn: { merchant_ref: string; amount_vnd: bigint; provider_trans_no: string | null; confirmed_at: Date | null; created_at: Date } }) {
+    const q = p.qr as QrCfg;
+    if (!r.txn.provider_trans_no) {
+      await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'failed', failure_message: 'Giao dịch chưa có số trace VNPAY (qrTrace), không hoàn được.' } });
+      return;
+    }
+    const body = qr.buildRefundBody({
+      secret: q.refundSecret, merchantCode: p.tmn, qrTrace: r.txn.provider_trans_no, payTxnId: r.txn.merchant_ref, refundTxnId: String(refundId), typeRefund: r.amount_vnd === r.txn.amount_vnd ? '1' : '2',
+      amountVnd: Number(r.amount_vnd), payDate: r.txn.confirmed_at ?? r.txn.created_at, content: r.reason.slice(0, 100),
+    });
+    const resp = await this.callApi(p, body as Params, q.refundPath);
+    const logReq = { refund_txn_id: String(refundId), amount_vnd: String(r.amount_vnd), pay_txn_id: r.txn.merchant_ref };
+    if (resp.kind !== 'http') {
+      await this.apiLog(p, { txnId: r.payment_txn_id, refundId, operation: 'refund', method: 'POST', req: logReq, ms: resp.ms, result: resp.kind === 'timeout' ? 'timeout' : 'network_error', error: resp.error });
+      await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'needs_reconciliation', failure_message: 'Không rõ kết quả (hết thời gian chờ / lỗi mạng), cần đối soát với cổng.' } });
+      return;
+    }
+    const j = (resp.json ?? {}) as qr.Dict;
+    const code = qr.refundCode(j);
+    const sigOk = qr.verifyRefundResponse(j);
+    await this.apiLog(p, { txnId: r.payment_txn_id, refundId, operation: 'refund', method: 'POST', status: resp.status, req: logReq, res: { code, message: j.resDesc ?? j.message }, ms: resp.ms, result: !resp.json ? 'provider_error' : sigOk ? 'ok' : 'bad_signature' });
+    if (!sigOk) {
+      await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'needs_reconciliation', failure_message: `Phản hồi hoàn tiền sai chữ ký hoặc thiếu (mã ${code || '?'}), cần đối soát với cổng.`.slice(0, 500) } });
+      return;
+    }
+    if (code === '00') await this.markRefunded(refundId, r.payment_txn_id, j.qrTraceRefund == null ? null : String(j.qrTraceRefund));
+    else await this.db.paymentRefund.update({ where: { id: refundId }, data: { status: 'failed', failure_message: `VNPAY từ chối (${code || '?'}): ${String(j.resDesc ?? j.message ?? '')}`.slice(0, 500) } });
   }
 
   // ---------- job nền ----------
@@ -947,6 +1105,15 @@ export class VnpayController {
   async ret(@Query() q: Params, @Res() res: Response) {
     res.redirect(302, await this.s.returnUrl(q));
   }
+}
+
+@Controller('payments/vnpay-qr')
+export class VnpayQrController {
+  constructor(private readonly s: OnlineService) {}
+
+  // VNPAY-QR (MMS) gọi POST JSON khi khách đã trả; luôn trả HTTP 200 kèm { code, message, data? }.
+  @Public() @Post('notify') @HttpCode(200)
+  notify(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.s.qrNotify(b ?? {}, clientIp(req)); }
 }
 
 @Controller('admin/online-orders')

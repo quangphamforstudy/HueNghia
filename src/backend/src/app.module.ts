@@ -23,7 +23,7 @@ import { EventsController, PublicEventsController, RealtimeController } from './
 import { RealtimeService } from './common/realtime';
 import { ParkingController, ParkingService } from './modules/parking';
 import { PublicController, PublicService, SiteSettingsController } from './modules/public';
-import { OnlineAdminController, OnlinePublicController, OnlineService, VnpayController } from './modules/online';
+import { OnlineAdminController, OnlinePublicController, OnlineService, VnpayController, VnpayQrController } from './modules/online';
 import { CustomerAdminController, CustomerAuthController, CustomerService } from './modules/customer';
 import { RecruitmentAdminController, RecruitmentPublicController, RecruitmentService } from './modules/recruitment';
 import { HealthController } from './modules/health';
@@ -31,7 +31,7 @@ import { AuthLogController, AuthLogService } from './modules/auth-log';
 import { DirectionsService, NetworkController, RegionsService, RoutesService, StationsController, StationsService, StopStationsService } from './modules/network';
 
 @Module({
-  controllers: [AuthController, EmployeeTypesController, EmployeesController, UsersController, ActivityLogsController, StationsController, HrStatsController, TransportController, NetworkController, TripsController, PricingController, BookingController, TicketAdminController, TicketSettingsController, TransshipController, ClosingController, ShiftClosingStatsController, AgentsController, AccountingController, TripHistoryController, ParkingController, AuthLogController, RealtimeController, EventsController, PublicEventsController, PublicController, SiteSettingsController, OnlinePublicController, VnpayController, OnlineAdminController, CustomerAuthController, CustomerAdminController, RecruitmentAdminController, RecruitmentPublicController, HealthController],
+  controllers: [AuthController, EmployeeTypesController, EmployeesController, UsersController, ActivityLogsController, StationsController, HrStatsController, TransportController, NetworkController, TripsController, PricingController, BookingController, TicketAdminController, TicketSettingsController, TransshipController, ClosingController, ShiftClosingStatsController, AgentsController, AccountingController, TripHistoryController, ParkingController, AuthLogController, RealtimeController, EventsController, PublicEventsController, PublicController, SiteSettingsController, OnlinePublicController, VnpayController, VnpayQrController, OnlineAdminController, CustomerAuthController, CustomerAdminController, RecruitmentAdminController, RecruitmentPublicController, HealthController],
   providers: [
     PrismaService, RealtimeService, ActivityService, AuthService, EmployeeTypesService, EmployeesService, UsersService, ActivityLogsService, HrStatsService,
     SeatLayoutsService, VehicleTypesService, VehiclesService,

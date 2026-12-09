@@ -108,7 +108,7 @@ const P0 = await newPickup();
 ok((await admin.raw('POST', '/transship/pickups', '{bad json')).s === 400, 'JSON hỏng → 400 (không 500)');
 ok((await admin.raw('POST', '/transship/pickups', '')).s === 422, 'body rỗng → 422');
 ok((await admin.raw('POST', '/transship/pickups', JSON.stringify(pk()), { 'Content-Type': 'text/plain' })).s === 422, 'sai Content-Type → 422');
-ok((await admin.raw('POST', '/transship/pickups', JSON.stringify(pk({ note: 'x'.repeat(2_000_000) })))).s === 413, 'body 2MB → 413 (không 500)');
+ok((await admin.raw('POST', '/transship/pickups', JSON.stringify(pk({ note: 'x'.repeat(5_000_000) })))).s === 413, 'body 5MB (vượt giới hạn 4mb của main.ts) → 413 (không 500)');
 for (const [label, o] of [
   ['ticket_count dạng chuỗi', { ticket_count: '2' }], ['ticket_count thập phân', { ticket_count: 2.5 }], ['ticket_count null', { ticket_count: null }], ['ticket_count 61', { ticket_count: 61 }],
   ['tên 201 ký tự', { customer_name: 'a'.repeat(201) }], ['tên chỉ khoảng trắng', { customer_name: '   ' }], ['phone chữ cái', { phone: 'abcdefghij' }], ['phone 12 số', { phone: '091234567890' }],

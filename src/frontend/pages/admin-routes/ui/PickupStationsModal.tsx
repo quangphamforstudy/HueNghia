@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { byOrder, directionPath, groupByRegion, networkApi } from '@/entities/network';
 import type { Direction, Region, Route, Station } from '@/entities/network';
 import { useAction, useStaleGuard } from '@/shared/api';
-import { AdminModal, ak, cx, showToast } from '@/shared/ui';
+import { AdminModal, ak, cx, OrderBadge, PickOrderList, showToast } from '@/shared/ui';
 import styles from './RoutesPage.module.css';
 
 /**
  * "Chọn trạm — Trạm có thể nhận thêm khách" (route_pickup_station) — y như adminOpenStationPicker() của source cũ (HueNghiaMain):
  * modal cao gần kín màn hình; dòng "Tuyến: …"; khung xám cuộn được, mỗi tỉnh một nhóm (nhãn + số trạm), trạm xếp lưới 2 cột,
  * mỗi trạm là một thẻ có ô tick. Trạm nằm dọc đường nên cho chọn từ tỉnh đi, các tỉnh giữa và tỉnh đến của hướng.
- * Tuyến chỉ khai báo TẬP trạm được phép nhận khách (không có thứ tự). Thứ tự xe đi qua đặt ở từng phơi / phơi mẫu (trip_pickup_station.seq).
+ * Thứ tự tick = thứ tự xe đi qua (route_pickup_station.seq, BACKEND_TODO C37); phơi / phơi mẫu chọn tuyến sẽ được điền sẵn theo thứ tự này và vẫn sửa được.
  */
 export function PickupStationsModal({
   route,
@@ -66,7 +66,7 @@ export function PickupStationsModal({
       <p className={styles.spHint}>
         Tuyến: <b>{route.label}</b>
       </p>
-      <p className={ak.fieldHint}>Chỉ chọn trạm được phép nhận khách. Thứ tự xe đi qua đặt ở từng phơi / phơi mẫu.</p>
+      <p className={ak.fieldHint}>Chọn trạm được phép nhận khách. Thứ tự tick = thứ tự xe đi qua (sửa bằng ▲▼); khi tạo phơi chọn tuyến này sẽ hiện sẵn lộ trình theo thứ tự đó.</p>
       <div className={styles.spList}>
         {groups.length ? (
           groups.map((g) => (
@@ -81,6 +81,7 @@ export function PickupStationsModal({
                     <label key={s.id} className={cx(styles.spOpt, on && styles.spOptOn)} title={s.name}>
                       <input type="checkbox" checked={on} onChange={() => toggle(s.id)} />
                       <span>{s.name}</span>
+                      {on && <OrderBadge n={value.indexOf(s.id) + 1} />}
                     </label>
                   );
                 })}
@@ -91,6 +92,7 @@ export function PickupStationsModal({
           <span className={ak.hintInline}>Danh mục trạm trống.</span>
         )}
       </div>
+      <PickOrderList ids={value} nameOf={(id) => stations.find((x) => x.id === id)?.name ?? `#${id}`} onChange={setValue} />
     </AdminModal>
   );
 }

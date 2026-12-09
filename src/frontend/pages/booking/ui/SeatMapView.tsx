@@ -83,6 +83,9 @@ export function SeatMapView({
     };
   }, [map, canRestoreSold]);
   const { byId, groups, down, up, sub, extra, restorable } = layout;
+  // Đánh dấu cả nhóm vé: mọi vé cùng khoá nhóm với vé được mở (vé đứng riêng thì chỉ chính nó).
+  const focusTicket = focusTicketId == null ? undefined : byId.get(focusTicketId);
+  const focusKey = focusTicket ? groupKeyOf(focusTicket) : null;
   // Ghế trống người KHÁC đang chọn → tên người chọn (nhãn "<tên> đang chọn" trên thẻ). Lượt giữ hết hạn (5 phút) không có sự kiện báo về → tự bỏ khi
   // `expiresAt` đã qua (useNow 30 giây), không đợi tải lại sơ đồ.
   const now = useNow(30_000);
@@ -146,7 +149,7 @@ export function SeatMapView({
         narrow={narrow || seat.floorType === 'sub' || seat.floorType === 'extra'}
         picked={picked.has(seat.seatCode)}
         heldBy={t ? null : (heldBy.get(seat.seatCode) ?? null)}
-        focused={t != null && t.id === focusTicketId}
+        focused={t != null && focusKey != null && groupKeyOf(t) === focusKey}
         groupSeats={t ? (groups.get(groupKeyOf(t)) ?? null) : null}
         canCancel={!!t && canCancel(t)}
         onClick={onCardClick}

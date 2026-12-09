@@ -23,7 +23,7 @@ export type {
   TransshipTab,
 } from './model/types';
 export { LEG_STATUSES, TRANSSHIP_TABS } from './model/types';
-export type { ListItem, TimeSlot } from './model/lib';
+export type { ListItem } from './model/lib';
 export {
   bannerLabel,
   dayOfTab,
@@ -35,24 +35,25 @@ export {
   hasDropoffLeg,
   hasLiveTicket,
   hasPickupLeg,
-  inTimeSlot,
+  inTimeRange,
   isWaitingGuest,
   latestBatch,
   LEG_STATUS_LABEL,
   legOf,
-  legOfTab,
+  legOfRow,
   legTime,
   normalizePhone,
   pickupInputOf,
   printTargets,
   printedAtOf,
   rowInTab,
+  showsDropoffLeg,
+  showsPickupLeg,
   suggestVehicle,
   tabCounts,
   withInserts,
   ticketSheetOf,
   TAB_LABEL,
-  TIME_SLOT_LABEL,
   todayStr,
   vehicleTag,
 } from './model/lib';

@@ -225,6 +225,8 @@ export interface TransshipFilters {
   search: string;
   fromPlace: string;
   toPlace: string;
-  timeSlot: '' | 'morning' | 'afternoon' | 'evening';
+  /** Khung giờ nhập khách / vé: "HH:mm" (24 giờ) hoặc '' = không giới hạn đầu đó. */
+  timeFrom: string;
+  timeTo: string;
   assigned: '' | 'pending' | 'assigned';
 }

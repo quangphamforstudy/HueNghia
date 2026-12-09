@@ -128,8 +128,6 @@ export function TripList({
         <AdvFilterModal
           value={adv}
           stops={stops}
-          directionId={dir === ALL ? null : Number(dir)}
-          routeId={route === ALL ? null : Number(route)}
           onClose={() => setAdvOpen(false)}
           onApply={(f) => {
             onAdv(f);

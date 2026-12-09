@@ -12,19 +12,20 @@ import {
   latestBatch,
   LEG_STATUS_LABEL,
   legOf,
-  legOfTab,
+  legOfRow,
+  rowInTab,
   legTime,
   printedAtOf,
   TAB_LABEL,
   tabCounts,
   withInserts,
-  TIME_SLOT_LABEL,
   todayStr,
   TRANSSHIP_TABS,
   transshipApi,
   transshipQueries,
 } from '@/entities/transship';
-import type { DriverVehiclePref, Leg, LegState, ShuttleNotice, TimeSlot, TransshipFilters, TransshipRow, TransshipTab } from '@/entities/transship';
+import type { DriverVehiclePref, Leg, LegState, ShuttleNotice, TransshipFilters, TransshipRow, TransshipTab } from '@/entities/transship';
+import { networkQueries } from '@/entities/network';
 import { allLoaded, dataOr, useQuery } from '@/shared/api';
 import { printTransshipTickets } from '@/features/ticket-sale';
 import { ROUTES } from '@/shared/config';
@@ -51,13 +52,13 @@ import type { ConfirmRequest } from '@/shared/ui';
 import { AssignModal } from './AssignModal';
 import { NoteModal, PickupModal, PrintRuocModal, targetOf, UpdateModal } from './Modals';
 import { NoticeRow } from './NoticeRow';
+import { TimeRangeField } from './TimeRangeField';
 import s from './TransshipPage.module.css';
 
-const COLS = 11;
-/** Độ rộng cột theo nội dung (tổng ≈ phần bảng ở màn 1440px): STT, SL, ô tick hẹp; Hành trình / Trung chuyển / Phòng vé rộng nhất. */
-const COL_WIDTHS = [36, 176, 200, 38, 62, 92, 88, 88, 145, 145, 38];
+const COLS = 12;
+/** Độ rộng cột theo nội dung (tổng ≈ phần bảng ở màn 1440px): STT, SL, ô tick hẹp; Hành trình / Khách / Trung chuyển / Phòng vé rộng nhất. Thứ tự: STT, Khách, Hành trình, SL, Tên phơi, Vị trí, Ghi chú, Thời gian, In lúc, Trung chuyển, Phòng vé, ô tick. */
+const COL_WIDTHS = [36, 146, 156, 38, 168, 62, 80, 84, 84, 128, 132, 38];
 const NOT_READY = 'Chưa tải xong danh sách trạm, tài xế, xe — vui lòng đợi hoặc bấm Thử lại.';
-const TIME_SLOTS = Object.entries(TIME_SLOT_LABEL) as [TimeSlot, string][];
 
 type Dialog =
   | { kind: 'assign'; row: TransshipRow }
@@ -171,7 +172,7 @@ export function TransshipAdminPage() {
   const canPrint = usePermission('print_transship_list');
   const canPrintTicket = usePermission('print_transship_ticket');
   const navigate = useNavigate();
-  /** Mã ghế của vé → mở phơi của vé ở màn Đặt vé, cuộn tới và nháy viền đánh dấu vé (?focus=, không mở panel). */
+  /** Tên phơi của vé → mở phơi của vé ở màn Đặt vé, cuộn tới và nháy viền đánh dấu vé (?focus=, không mở panel). */
   const goToTicket = (r: TransshipRow) =>
     r.tripId != null && r.ticketId != null && navigate(`${ROUTES.booking}?trip=${r.tripId}&date=${r.departDate}&focus=${r.ticketId}`);
 
@@ -194,6 +195,8 @@ export function TransshipAdminPage() {
   const noticesQ = useQuery(transshipQueries.notices(canAssign));
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const optionsQ = useQuery(transshipQueries.options());
+  // Nạp sẵn danh sách trạm vào bộ đệm: in vé sau Chỉ định xe (printTickets) đọc số tổng đài của trạm đi / đến từ đây.
+  useQuery(networkQueries.stations());
   // Xe đã Gán cho tài xế: giữ bản mới nhất ở đây để lần mở form sau không phải tải lại cả danh sách chọn.
   const [prefs, setPrefs] = useState<DriverVehiclePref[] | null>(null);
   const base = dataOr(optionsQ, { drivers: [], vehicles: [], stations: [], driverVehicles: [] });
@@ -203,7 +206,6 @@ export function TransshipAdminPage() {
   // Vé nhóm (mỗi ghế một vé) giống hệt nhau về khách / hành trình / tài xế / trạng thái / giờ in / ghi chú gộp MỘT dòng; thao tác vẫn áp cho từng vé (membersOf).
   const all = useMemo(() => mergeGroupRows(fetched), [fetched]);
 
-  const leg = legOfTab(tab);
   const list = useMemo(() => filterRows(all, tab, filters, date), [all, tab, filters, date]);
   const counts = useMemo(() => tabCounts(all, date), [all, date]);
   // Dòng đang đánh dấu: thông báo trỏ tới một vé, dòng hiển thị có thể là dòng gộp chứa vé đó.
@@ -248,12 +250,23 @@ export function TransshipAdminPage() {
   };
 
   /** Nhảy tới dòng của thông báo (TC-20): bỏ lọc, sang tab của chặng rồi cuộn tới dòng. */
-  const jumpTo = (rowKey: string, noticeLeg: Leg) => {
+  const jumpTo = (rowKey: string, noticeLeg: Leg): boolean => {
+    const nextTab: TransshipTab = noticeLeg === 'dropoff' ? 'dropoff' : 'all';
+    // Dòng đã tải mà tab đích không hiện (khách trung chuyển chưa in vé / vé trả chưa bán) → báo rõ, không nhảy vào chỗ trống.
+    const target = all.find((r) => membersOf(r).some((m) => m.key === rowKey));
+    if (target && !rowInTab(target, nextTab)) {
+      showToast(
+        noticeLeg === 'dropoff' ? 'Khách này chưa bán vé nên chưa hiện trong danh sách.' : 'Khách này chưa in vé trung chuyển nên chưa hiện trong danh sách.',
+        'warning',
+      );
+      return false;
+    }
     setFilters(EMPTY_FILTERS);
     setDate('');
     setPicked(new Set());
-    setTab(noticeLeg === 'dropoff' ? 'dropoff' : 'all');
+    setTab(nextTab);
     setFocusKey(rowKey);
+    return true;
   };
   useEffect(() => {
     if (!focusKey) return;
@@ -275,7 +288,7 @@ export function TransshipAdminPage() {
     noticesQ.reload();
   };
   const goNotice = async (n: ShuttleNotice) => {
-    jumpTo(n.rowKey, n.leg);
+    if (!jumpTo(n.rowKey, n.leg)) return; // không nhảy được thì giữ thông báo, không đóng
     try {
       await dismissNotice(n);
     } catch (e) {
@@ -311,7 +324,10 @@ export function TransshipAdminPage() {
     if (!chosen.length) return showToast('Chọn ít nhất 1 khách.', 'warning');
     // Chặng trả chỉ có khi đã có vé (CHECK leg = dropoff → ticket_id NOT NULL); khách chờ chưa có vé thì chưa gán được ở tab trả.
     // Dòng gộp → gán cho từng vé của nó.
-    open({ kind: 'update', rows: chosen.flatMap(membersOf), leg });
+    // Tab Tất cả có thể lẫn khách chặng đón và chặng trả; mỗi lần gán chỉ cho một chặng.
+    const legs = new Set(chosen.map((r) => legOfRow(r, tab)));
+    if (legs.size > 1) return showToast('Đang chọn cả khách chặng đón và chặng trả — chọn cùng một chặng để gán tài xế.', 'warning');
+    open({ kind: 'update', rows: chosen.flatMap(membersOf), leg: legOfRow(chosen[0], tab) });
   };
   const printRuoc = () => {
     if (!canPrint) return showToast('Cần quyền Giờ rước (print_transship_list).', 'warning');
@@ -319,23 +335,23 @@ export function TransshipAdminPage() {
   };
 
   /**
-   * In vé trung chuyển các khách đã chọn, theo chặng của tab (tab Trả in vé trả, các tab khác in vé đón) — tách khỏi Gán tài xế nên in trước được.
+   * In vé trung chuyển các khách đã chọn, theo chặng của từng dòng (dòng ở chặng trả in vé trả, còn lại in vé đón) — tách khỏi Gán tài xế nên in trước được.
    * In được rồi mới ghi giờ "In lúc" (chỉ chặng đón; in lại thì ghi giờ mới). Trình duyệt chặn cửa sổ in → không ghi giờ. Giữ lựa chọn để Gán tài xế tiếp.
    */
   const printTickets = async () => {
     if (!canPrintTicket) return showToast('Cần quyền In vé trung chuyển (print_transship_ticket).', 'warning');
     // Dòng gộp → in từng vé của nó (mỗi vé một tờ, đúng mã vé / ghế).
-    const tickets = chosen.flatMap(membersOf);
-    const printable = tickets.flatMap((r) => {
+    const tickets = chosen.flatMap((row) => membersOf(row).map((r) => ({ r, leg: legOfRow(row, tab) })));
+    const printable = tickets.flatMap(({ r, leg }) => {
       const sheet = ticketSheetOf(r, leg);
-      return sheet ? [{ r, sheet }] : [];
+      return sheet ? [{ r, leg, sheet }] : [];
     });
     if (!printable.length) return showToast('Không có khách nào in được vé (vé đã hủy hoặc chưa có vé ở chặng trả).', 'warning');
     if (!printTransshipTickets(printable.map((x) => x.sheet)))
       return showToast('Trình duyệt chặn cửa sổ in vé trung chuyển — hãy cho phép cửa sổ bật lên cho trang này.', 'warning');
     if (printable.length < tickets.length) showToast(`${tickets.length - printable.length} vé không in được (vé đã hủy hoặc chưa có vé).`, 'warning');
     try {
-      await transshipApi.markTicketsPrinted(printable.map((x) => targetOf(x.r, leg)));
+      await transshipApi.markTicketsPrinted(printable.map((x) => targetOf(x.r, x.leg)));
       rowsQ.reload();
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Đã in nhưng không ghi được giờ In lúc.', 'error');
@@ -360,6 +376,7 @@ export function TransshipAdminPage() {
 
   const renderRow = (r: TransshipRow, idx: number) => {
     const on = picked.has(r.key);
+    const leg = legOfRow(r, tab);
     const lg = legOf(r, leg);
     return (
       <tr
@@ -410,20 +427,22 @@ export function TransshipAdminPage() {
         <td className="center" style={{ fontWeight: 700 }}>
           {r.guestCount}
         </td>
-        <td className="center" style={{ whiteSpace: 'nowrap' }}>
-          {hasLiveTicket(r) && r.seatCodes.length && r.tripId != null ? (
+        <td>
+          {r.tripId != null && hasLiveTicket(r) && r.tripName ? (
             <button
               type="button"
-              className={s.seatLink}
-              title={`Mở phơi ${r.departTime} ${r.tripName || ''} và đánh dấu vé ${membersOf(r).map((m) => m.ticketNo).join(', ')}`.replace(/\s+/g, ' ')}
+              className={s.tripLink}
+              title={`Mở phơi ${r.departTime} ${r.tripName} và đánh dấu vé ${membersOf(r).map((m) => m.ticketNo).join(', ')}`.replace(/\s+/g, ' ')}
               onClick={() => goToTicket(r)}
             >
-              {r.seatCodes.join(', ')}
+              <span className={s.tripName}>{r.tripName}</span>
+              {r.departTime && <span className={s.tripTime}>{r.departTime}</span>}
             </button>
           ) : (
             <span className={s.seatNone}>—</span>
           )}
         </td>
+        <td className={cx('center', s.seatCol)}>{hasLiveTicket(r) && r.seatCodes.length ? r.seatCodes.join(', ') : <span className={s.seatNone}>—</span>}</td>
         <td>{r.note || '—'}</td>
         <td className={cx(s.dtCol, ak.colDate)}>
           <DateTimeCell at={r.createdAt} />
@@ -467,9 +486,6 @@ export function TransshipAdminPage() {
           }}
         />
         <ToolbarActions>
-          <button type="button" className={ak.btn} onClick={reset}>
-            Đặt lại
-          </button>
           <button
             type="button"
             className={ak.btn}
@@ -511,10 +527,10 @@ export function TransshipAdminPage() {
           />
         </FilterField>
         <FilterField label="Khung giờ">
-          <SearchSelect<TransshipFilters['timeSlot']>
-            value={filters.timeSlot}
-            onChange={(v) => setF('timeSlot', v)}
-            options={[{ value: '', label: 'Tất cả khung giờ' }, ...TIME_SLOTS.map(([value, label]) => ({ value, label }))]}
+          <TimeRangeField
+            from={filters.timeFrom}
+            to={filters.timeTo}
+            onChange={(from, to) => setFilters((f) => ({ ...f, timeFrom: from, timeTo: to }))}
           />
         </FilterField>
         <FilterField label="Trạng thái">
@@ -528,6 +544,11 @@ export function TransshipAdminPage() {
             ]}
           />
         </FilterField>
+        <ToolbarActions>
+          <button type="button" className={ak.btn} onClick={reset} title="Xóa mọi bộ lọc, ngày về hôm nay">
+            Đặt lại
+          </button>
+        </ToolbarActions>
       </Toolbar>
 
       <QueryNotice
@@ -551,6 +572,7 @@ export function TransshipAdminPage() {
               <th>Khách hàng</th>
               <th>Hành trình</th>
               <th>SL</th>
+              <th>Tên phơi</th>
               <th>Vị trí</th>
               <th>Ghi chú</th>
               <th>Thời gian</th>
@@ -639,7 +661,7 @@ export function TransshipAdminPage() {
             onClick={() => void printTickets()}
             title={
               canPrintTicket
-                ? `In vé trung chuyển ${leg === 'dropoff' ? 'chặng trả' : 'chặng đón'} cho khách đã chọn (in trước khi gán tài xế cũng được)`
+                ? `In vé trung chuyển ${chosen.every((r) => legOfRow(r, tab) === 'dropoff') ? 'chặng trả' : chosen.every((r) => legOfRow(r, tab) === 'pickup') ? 'chặng đón' : 'chặng đón / trả'} cho khách đã chọn (in trước khi gán tài xế cũng được)`
                 : 'Cần quyền In vé trung chuyển (print_transship_ticket)'
             }
           >

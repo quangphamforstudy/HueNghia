@@ -109,7 +109,7 @@ function Block({
                     {pickup && <td className={cx(s.center, !driverOf(t, leg) && s.muted)}>{driverOf(t, leg)?.name || NO_DRIVER}</td>}
                     <td className={s.strong}>{pickup ? t.pickupAddress : t.dropoffAddress}</td>
                     <td className={s.center}>{r.seatCodes.length}</td>
-                    <td className={s.center}>{r.seatCodes.join(', ')}</td>
+                    <td className={cx(s.center, s.seatCodes)}>{r.seatCodes.join(', ')}</td>
                     <td className={s.strong}>{t.customerName || '—'}</td>
                     <td>{phonesOf(t).join(', ') || '—'}</td>
                     <td className={s.right}>{formatMoney(t.totalAmount)}</td>

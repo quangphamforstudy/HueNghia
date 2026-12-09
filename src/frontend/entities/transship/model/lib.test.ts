@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLeg } from '../api/transshipApi';
-import { EMPTY_FILTERS, filterRows, membersOf, mergeGroupRows, latestBatch, pickupInputOf, printTargets, printedAtOf, withInserts, suggestVehicle, tabCounts, ticketSheetOf, vehicleTag } from './lib';
+import { EMPTY_FILTERS, filterRows, inTimeRange, legOfRow, rowInTab, membersOf, mergeGroupRows, latestBatch, pickupInputOf, printTargets, printedAtOf, withInserts, suggestVehicle, tabCounts, ticketSheetOf, vehicleTag } from './lib';
 import { validateAssign, validateLabelTime, validateLegUpdate, validatePickup } from './validation';
 import type { PrintBatch, TransshipRow } from './types';
 
@@ -41,19 +41,35 @@ const row = (o: Partial<TransshipRow>): TransshipRow => ({
 
 describe('tab (TC-18)', () => {
   const walkin = row({});
-  const ticketTc = row({ key: 'T:5', ticketId: 5, ticketStatus: 'sold', pickupRequestId: null, dropoffAddress: '2 Hai Bà Trưng', dropoffDay: '2026-10-28' });
-  const noDropoff = row({ key: 'T:6', ticketId: 6, ticketStatus: 'sold', pickupRequestId: null });
-  const all = [walkin, ticketTc, noDropoff];
+  // Vé trung chuyển: đã in vé đón + đã bán, có địa chỉ trả → hiện ở cả tab đón lẫn tab trả.
+  const ticketTc = row({
+    key: 'T:5',
+    ticketId: 5,
+    ticketStatus: 'sold',
+    pickupRequestId: null,
+    dropoffAddress: '2 Hai Bà Trưng',
+    dropoffDay: '2026-10-28',
+    soldAt: 900,
+    pickup: { ...emptyLeg(), ticketPrintedAt: 800 },
+  });
+  const unprinted = row({ key: 'T:6', ticketId: 6, ticketStatus: 'sold', pickupRequestId: null });
+  const all = [walkin, ticketTc, unprinted];
 
-  it('mỗi tab chỉ hiện đúng chặng của nó', () => {
+  it('mỗi tab chỉ hiện đúng chặng của nó; khách trung chuyển chưa in vé thì ẩn', () => {
     expect(filterRows(all, 'walkin', EMPTY_FILTERS, '').map((r) => r.key)).toEqual(['P:1']);
     expect(filterRows(all, 'dropoff', EMPTY_FILTERS, '').map((r) => r.key)).toEqual(['T:5']);
-    expect(filterRows(all, 'pickup', EMPTY_FILTERS, '').map((r) => r.key)).toEqual(['T:5', 'T:6']); // khách Rước liền (P:1) không lặp ở tab đón
+    expect(filterRows(all, 'pickup', EMPTY_FILTERS, '').map((r) => r.key)).toEqual(['T:5']); // T:6 chưa in vé; P:1 Rước liền không lặp ở tab đón
     expect(filterRows(all, 'all', EMPTY_FILTERS, '')[0].key).toBe('P:1'); // Rước liền còn chờ lên đầu tab Tất cả
-    expect(tabCounts(all, '')).toEqual({ all: 3, pickup: 2, walkin: 1, dropoff: 1 });
+    expect(tabCounts(all, '')).toEqual({ all: 2, pickup: 1, walkin: 1, dropoff: 1 });
   });
-  it('khách Rước đường có địa chỉ trả chỉ vào tab trả, không vào tab đón', () => {
-    const roadside = row({
+  it('tab đón: in lại vẫn hiện, chưa in thì ẩn; tab trả: chỉ vé đã bán', () => {
+    const reprinted = { ...ticketTc, pickup: { ...emptyLeg(), ticketPrintedAt: 999 } };
+    expect(rowInTab(reprinted, 'pickup')).toBe(true);
+    expect(rowInTab({ ...ticketTc, pickup: emptyLeg() }, 'pickup')).toBe(false);
+    expect(rowInTab({ ...ticketTc, soldAt: null }, 'dropoff')).toBe(false);
+  });
+  it('tab Tất cả gồm cả vé chỉ có chặng trả (đã bán, chưa in vé đón), chặng của dòng là chặng trả', () => {
+    const dropOnly = row({
       key: 'T:8',
       ticketId: 8,
       ticketStatus: 'sold',
@@ -61,19 +77,49 @@ describe('tab (TC-18)', () => {
       guestType: 'Rước đường',
       dropoffAddress: '3 Trần Phú',
       dropoffDay: '2026-10-28',
+      pickupDay: '',
+      soldAt: 700,
     });
-    expect(filterRows([roadside], 'dropoff', EMPTY_FILTERS, '')).toHaveLength(1);
-    expect(filterRows([roadside], 'pickup', EMPTY_FILTERS, '')).toHaveLength(0);
+    expect(filterRows([dropOnly], 'dropoff', EMPTY_FILTERS, '')).toHaveLength(1);
+    expect(filterRows([dropOnly], 'pickup', EMPTY_FILTERS, '')).toHaveLength(0);
+    expect(filterRows([dropOnly], 'all', EMPTY_FILTERS, '2026-10-28')).toHaveLength(1); // lọc ngày theo chặng trả
+    expect(legOfRow(dropOnly, 'all')).toBe('dropoff');
+    expect(legOfRow(ticketTc, 'all')).toBe('pickup');
+    expect(printedAtOf(dropOnly, 'all')).toBe(700);
   });
   it('lọc ngày theo chặng của tab; đang gõ tìm kiếm thì bỏ qua ngày (TC-13)', () => {
     expect(filterRows(all, 'dropoff', EMPTY_FILTERS, '2026-10-29')).toHaveLength(0);
     expect(filterRows(all, 'all', EMPTY_FILTERS, '2026-10-29')).toHaveLength(0);
-    expect(filterRows(all, 'all', { ...EMPTY_FILTERS, search: 'nguyen duc' }, '2026-10-29')).toHaveLength(3);
+    expect(filterRows(all, 'all', { ...EMPTY_FILTERS, search: 'nguyen duc' }, '2026-10-29')).toHaveLength(2);
   });
   it('lọc chưa / đã chỉ định, vé hủy không tính là đã chỉ định', () => {
-    const cancelled = row({ key: 'T:7', ticketId: 7, ticketStatus: 'cancelled', pickupRequestId: null });
+    const cancelled = row({ key: 'T:7', ticketId: 7, ticketStatus: 'cancelled', pickupRequestId: 3 });
     expect(filterRows([walkin, ticketTc, cancelled], 'all', { ...EMPTY_FILTERS, assigned: 'assigned' }, '').map((r) => r.key)).toEqual(['T:5']);
     expect(filterRows([walkin, ticketTc, cancelled], 'all', { ...EMPTY_FILTERS, assigned: 'pending' }, '')).toHaveLength(2);
+  });
+});
+
+describe('khung giờ tự chọn', () => {
+  const at = (h: number, m: number) => new Date(2026, 9, 28, h, m).getTime();
+  it('để trống cả hai = không lọc; một đầu = từ / tới giờ đó, tính cả hai đầu', () => {
+    expect(inTimeRange(null, '', '')).toBe(true);
+    expect(inTimeRange(null, '08:00', '')).toBe(false);
+    expect(inTimeRange(at(8, 0), '08:00', '')).toBe(true);
+    expect(inTimeRange(at(7, 59), '08:00', '')).toBe(false);
+    expect(inTimeRange(at(9, 30), '', '09:30')).toBe(true);
+    expect(inTimeRange(at(9, 31), '', '09:30')).toBe(false);
+  });
+  it('Từ ≤ Đến là khung trong ngày; Từ > Đến là khung qua đêm', () => {
+    expect(inTimeRange(at(10, 15), '09:00', '11:00')).toBe(true);
+    expect(inTimeRange(at(12, 0), '09:00', '11:00')).toBe(false);
+    expect(inTimeRange(at(23, 0), '22:00', '05:00')).toBe(true);
+    expect(inTimeRange(at(3, 0), '22:00', '05:00')).toBe(true);
+    expect(inTimeRange(at(12, 0), '22:00', '05:00')).toBe(false);
+  });
+  it('lọc danh sách theo giờ nhập', () => {
+    const a = row({ key: 'P:1', createdAt: at(9, 0) });
+    const b = row({ key: 'P:2', pickupRequestId: 2, createdAt: at(15, 0) });
+    expect(filterRows([a, b], 'all', { ...EMPTY_FILTERS, timeFrom: '12:00', timeTo: '18:00' }, '').map((r) => r.key)).toEqual(['P:2']);
   });
 });
 
@@ -81,7 +127,7 @@ describe('thứ tự và tìm kiếm', () => {
   it('khách Rước liền còn chờ lên đầu, mới nhập trên cùng; còn lại mới nhất trước (TC-20)', () => {
     const old = row({ key: 'P:1', createdAt: 100 });
     const fresh = row({ key: 'P:2', pickupRequestId: 2, createdAt: 200 });
-    const ticket = row({ key: 'T:9', ticketId: 9, ticketStatus: 'sold', pickupRequestId: null, createdAt: 900 });
+    const ticket = row({ key: 'T:9', ticketId: 9, ticketStatus: 'sold', pickupRequestId: null, createdAt: 900, pickup: { ...emptyLeg(), ticketPrintedAt: 950 } });
     expect(filterRows([ticket, old, fresh], 'all', EMPTY_FILTERS, '').map((r) => r.key)).toEqual(['P:2', 'P:1', 'T:9']);
   });
   it('tìm theo SĐT phụ (TC-21)', () => {
@@ -324,7 +370,7 @@ describe('printTargets', () => {
 
 describe('mergeGroupRows — gộp vé nhóm ở trang Trung chuyển Admin', () => {
   const tk = (id: number, seat: string, o: Partial<TransshipRow> = {}) =>
-    row({ key: `T:${id}`, ticketId: id, ticketNo: `SGCD-${id}`, ticketStatus: 'sold', pickupRequestId: null, groupTicketId: 7, tripId: 1, seatCodes: [seat], soldAt: 5000, ...o });
+    row({ key: `T:${id}`, ticketId: id, ticketNo: `SGCD-${id}`, ticketStatus: 'sold', pickupRequestId: null, groupTicketId: 7, tripId: 1, seatCodes: [seat], soldAt: 5000, pickup: { ...emptyLeg(), ticketPrintedAt: 4000 }, ...o });
   const printed = { ...emptyLeg(), ticketPrintedAt: 9000 };
   const driver = { ...emptyLeg(), driverId: 3, driverName: 'Bình', status: 'enroute' as const };
 

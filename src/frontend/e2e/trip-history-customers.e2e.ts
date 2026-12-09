@@ -131,7 +131,7 @@ const customerData = (sess: unknown = rootSession()) => ({
   },
 });
 
-test('Khách hàng: danh sách, khách thường xuyên (chỉ từ 5 chuyến: gửi sort=trips&min_trips=5, không cột phân loại) và khu vực rước khách', async ({ page }) => {
+test('Khách hàng: danh sách, khách thường xuyên (chỉ từ 6 chuyến: gửi sort=trips&min_trips=6, không cột phân loại) và khu vực rước khách', async ({ page }) => {
   await mockApi(page, customerData());
   const queries: URLSearchParams[] = [];
   page.on('request', (r) => {
@@ -146,7 +146,7 @@ test('Khách hàng: danh sách, khách thường xuyên (chỉ từ 5 chuyến: 
 
   await page.getByRole('tab', { name: 'Khách thường xuyên' }).click();
   await expect.poll(() => queries[queries.length - 1].get('sort')).toBe('trips');
-  expect(queries[queries.length - 1].get('min_trips')).toBe('5');
+  expect(queries[queries.length - 1].get('min_trips')).toBe('6');
   await expect(page.locator('tbody tr').filter({ hasText: 'KH0001' })).toContainText('6');
   await expect(page.getByRole('columnheader', { name: 'Phân loại' })).toHaveCount(0);
   await expect(page.getByText('Vãng lai', { exact: true })).toHaveCount(0); // không còn huy hiệu phân loại (chỉ ghi chú nói không liệt kê)

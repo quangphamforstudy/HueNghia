@@ -275,7 +275,7 @@ r = await call.post('/transship/pickups', pk({ customer_name: `Khách tổng đ�
 ok(r.s === 201, 'tổng đài nhập khách Rước liền', r);
 const P2 = r.j.pickup_request_id;
 const callRows = (await call.get('/transship/rows?date=all')).j;
-ok(callRows.some((x) => x.key === `P:${P2}`) && !callRows.some((x) => x.key === `P:${P1}`) && !callRows.some((x) => x.key.startsWith('T:') && x.customer_name.includes('Khách TC')), 'phạm vi trạm: tổng đài thấy khách của trạm mình, không thấy dòng do admin / trạm khác nhập (TC-21 f)', callRows.map((x) => x.key));
+ok(callRows.some((x) => x.key === `P:${P2}`) && !callRows.some((x) => x.key === `P:${P1}`), 'phạm vi trạm: tổng đài thấy khách đón/trả tại trạm mình (dù vé do admin / trạm khác bán), không thấy khách chờ do trạm khác nhập (TC-21 f, owner duyệt 09/12/2026)', callRows.map((x) => x.key));
 ok((await view.get('/transship/rows?date=all')).j.every((x) => x.key !== `P:${P1}` && x.key !== `P:${P2}` && x.customer_name.indexOf(sfx) < 0), 'người ở trạm khác không thấy dòng của trạm mình / admin vừa tạo');
 ok((await view.patch('/transship/legs/office-note', { ...tgt(P2), office_note: 'x' })).s === 403, 'ghi note dòng ngoài trạm xem được → 403');
 ok((await admin.get('/transship/rows?date=all')).j.some((x) => x.key === `P:${P2}`), 'admin thấy mọi trạm');

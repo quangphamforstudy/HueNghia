@@ -25,8 +25,8 @@ import type {
  *   POST   /admin/<tài-nguyên>/:id/move   { delta: -1 | 1 } → đổi chỗ sort_order với mục liền kề cùng nhóm
  *                                           (regions, directions: toàn bảng; stations: cùng tỉnh; stop-stations: cùng trạm; routes: cùng hướng)
  *   POST   /admin/routes/:id/duplicate    → nhân bản tuyến (tên "<tên> (Copy)" duy nhất)
- *   routes.pickup_station_ids: TẬP trạm tuyến được phép nhận khách, KHÔNG có thứ tự (route_pickup_station không cần cột seq).
- *   Thứ tự xe đi qua đặt ở từng phơi / phơi mẫu (trip_pickup_station.seq, xem entities/trip/api/tripApi.ts).
+ *   routes.pickup_station_ids: trạm tuyến được phép nhận khách, THEO THỨ TỰ xe đi qua (route_pickup_station.seq — BACKEND_TODO C37).
+ *   Phơi / phơi mẫu chọn tuyến được điền sẵn theo thứ tự này, vẫn sửa được (trip_pickup_station.seq, xem entities/trip/api/tripApi.ts).
  * Tài nguyên: regions · stations · stop-stations · directions · routes. Tắt tỉnh khi còn trạm đang bật → 409 IN_USE.
  * Audit (created_at/by_name, updated_at/by_name/by_code) chỉ đọc; updated_by_code = employees.employee_code (MỚI). Cặp giá theo tuyến (route_price) thuộc màn Quản lý giá.
  */

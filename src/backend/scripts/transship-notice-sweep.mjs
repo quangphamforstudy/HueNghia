@@ -48,7 +48,7 @@ const freeSeats = async (t, n) => (await admin.get(`/booking/trips/${t.id}/seat-
 // ---------- tài khoản: tổng đài (không assign) tại stFrom; hai điều hành tại stFrom; một điều hành tại stOther ----------
 const emp = (typeId, name, st) => ({ employee_type_id: typeId, full_name: `${name} ${sfx}`, phone_number: '0909111222', email: null, address: null, license: null, license_expiry: null, hired_date: '2026-01-01', left_date: null, status_code: 'working', note: null, station_ids: [st.id], primary_station_id: st.id, region_keys: [], reason: null });
 const mkType = async (name, permissions) => (await admin.post('/admin/employee-types', { name: `${name} ${sfx}`, requires_license: false, is_active: true, note: null, permissions, grantable_permissions: [] })).j;
-const tCall = await mkType('tb_goi', ['transship_pickup', 'sell_ticket']);
+const tCall = await mkType('tb_goi', ['transship_pickup', 'sell_ticket', 'cancel_sold_ticket']);
 const tDisp = await mkType('tb_dieuhanh', ['transship_assign']);
 const mkUser = async (label, typeId, st) => {
   const e = (await admin.post('/admin/employees', emp(typeId, label, st))).j;
@@ -57,8 +57,9 @@ const mkUser = async (label, typeId, st) => {
   const c = new Client();
   await c.post('/auth/login', { username, password: 'Pass12345' });
   await c.post('/auth/change-password', { current_password: 'Pass12345', new_password: 'Pass54321' });
+  await c.post('/auth/logout', {}); // một tài khoản một phiên: đăng xuất trước khi đăng nhập lại bằng mật khẩu mới
   ok((await c.post('/auth/login', { username, password: 'Pass54321' })).s === 200, `đăng nhập ${label}`);
-  c.relogin = async () => { const n = new Client(); await n.post('/auth/login', { username, password: 'Pass54321' }); return n; };
+  c.relogin = async () => { await c.post('/auth/login', { username, password: 'Pass54321' }); return c; }; // cùng thiết bị (còn cookie) đăng nhập lại được; thiết bị khác sẽ bị 409 vì một tài khoản một phiên
   return c;
 };
 const call = await mkUser('tongdai', tCall.id, stFrom);
@@ -67,7 +68,8 @@ const dA2 = await mkUser('dieuhanha2', tDisp.id, stFrom);
 const dB = await mkUser('dieuhanhb', tDisp.id, stOther);
 
 const notices = async (c) => (await c.get('/transship/notices')).j ?? [];
-const mine = (list, text) => list.filter((n) => n.note_snapshot === text);
+const T0 = Date.now() - 5000; // chỉ tính thông báo do LẦN CHẠY NÀY tạo (lần chạy trước để lại thông báo cùng nội dung chưa đóng)
+const mine = (list, text) => list.filter((n) => n.note_snapshot === text && Date.parse(n.created_at) >= T0);
 const tgtP = (pid, leg = 'pickup') => ({ ticket_id: null, pickup_request_id: pid, leg });
 const tgtT = (id, leg) => ({ ticket_id: id, pickup_request_id: null, leg });
 const note = (c, t, text) => c.patch('/transship/legs/office-note', { ...t, office_note: text });
@@ -147,7 +149,7 @@ ok((await notices(dA1)).length === before, 'ghi chú chỉ khoảng trắng (xó
 const anon = new Client();
 ok((await anon.get('/transship/notices')).s === 401 && (await anon.post('/transship/notices/1/dismiss')).s === 401, 'chưa đăng nhập → 401');
 const burst = await Promise.all(Array.from({ length: 8 }, (_, i) => note(call, tgtP(P2), `N7 song song ${i}`)));
-ok(burst.every((x) => x.s === 200) && (await notices(dA1)).filter((n) => n.note_snapshot.startsWith('N7 song song')).length === 8, '8 ghi chú song song → đúng 8 thông báo');
+ok(burst.every((x) => x.s === 200) && (await notices(dA1)).filter((n) => n.note_snapshot.startsWith('N7 song song') && Date.parse(n.created_at) >= T0).length === 8, '8 ghi chú song song → đúng 8 thông báo');
 
 console.log(`\ntransship-notice-sweep: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

@@ -52,6 +52,8 @@ export {
 export type { SelectOption, RelatedQuery } from './AdminKit/FormKit';
 export { DateInput, parseDateInput } from './DateInput/DateInput';
 export type { DateInputProps } from './DateInput/DateInput';
+export { TimeInput24 } from './TimeInput24/TimeInput24';
+export type { TimeInput24Props } from './TimeInput24/TimeInput24';
 export { ThousandField } from './ThousandField/ThousandField';
 export type { ThousandFieldProps } from './ThousandField/ThousandField';
 export { SuggestInput } from './SuggestInput/SuggestInput';

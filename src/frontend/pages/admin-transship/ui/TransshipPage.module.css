@@ -30,12 +30,13 @@
   color: var(--red);
 }
 .paxName {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 700;
   color: var(--black);
 }
 .paxPhone {
   font-size: 12px;
+  font-weight: 700;
   color: var(--text-sub);
 }
 .voided {
@@ -91,22 +92,38 @@
   border-left: 2px dotted #cbd5e1;
 }
 
-.seatLink {
-  padding: 2px 3px;
+/* Nhiều ghế (đặt 5–7 vé một lần) xuống dòng trong ô, không tràn sang cột bên cạnh. */
+.seatCol {
+  overflow-wrap: anywhere;
+}
+/* Ô Tên phơi: tên + giờ chạy, xuống dòng trong ô, bấm để mở phơi ở màn Đặt vé */
+.tripLink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 100%;
+  padding: 2px 0;
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  text-align: left;
   color: var(--red);
   cursor: pointer;
 }
-.seatLink:hover:not(:disabled) {
+.tripLink:hover .tripName {
   text-decoration: underline;
 }
-.seatLink:disabled {
-  cursor: default;
-  color: var(--text-main);
+.tripName {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.tripTime {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
 }
 .seatNone {
   color: var(--text-sub);
@@ -697,4 +714,22 @@ div[role='dialog']:has(.assign) {
   align-self: flex-start;
   margin-top: 2px;
   font-size: 12px;
+}
+
+/* Ô lọc Khung giờ: hai ô gõ HH:mm cạnh nhau trong một ô lọc bình thường (cùng cỡ các ô lọc khác). */
+.timeRange {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeRange .timeText {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.timeArrow {
+  font-weight: 800;
+  color: var(--text-sub);
 }

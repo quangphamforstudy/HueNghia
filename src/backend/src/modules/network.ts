@@ -329,8 +329,8 @@ export class StationsService {
 export class StationsController {
   constructor(private readonly stations: StationsService) {}
 
-  // Dữ liệu tra cứu cho ô chọn / lọc trạm ở các màn nhân sự: trạm đang bật, kèm tỉnh (region = mã tỉnh), theo thứ tự tỉnh rồi trạm.
-  @RequirePermission('manage_hr', 'manage_accounts', 'view_staff_stats') @Get('stations')
+  // Dữ liệu tra cứu cho ô chọn / lọc trạm ở các màn nhân sự và Đặt vé / Trung chuyển (bộ lọc nâng cao liệt kê MỌI trạm, nên nhân viên bán vé cũng đọc được): trạm đang bật, kèm tỉnh (region = mã tỉnh), theo thứ tự tỉnh rồi trạm.
+  @RequirePermission('manage_hr', 'manage_accounts', 'view_staff_stats', 'book_ticket', 'sell_ticket', 'view_transship', 'transship_pickup', 'transship_assign', 'print_transship_list', 'print_transship_ticket') @Get('stations')
   list() {
     return this.stations.listActive();
   }
@@ -461,7 +461,7 @@ const asc = (xs: { station_id: bigint }[]) => xs.map((x) => Number(x.station_id)
 const stationsOf = (r: RouteRow) => ({ from: asc(r.from), to: asc(r.to), pickup: [...r.pickup].sort((a, b) => a.seq - b.seq || Number(a.station_id) - Number(b.station_id)).map((x) => Number(x.station_id)) }); // trạm nhận thêm theo THỨ TỰ ĐI (seq)
 
 /** Trạm có thể nhận = trạm nhận thêm HỢP trạm đi và trạm đến (đã tick đi / đến thì nhận tự tick). */
-const withEnds = (st: { from: number[]; to: number[]; pickup: number[] }) => [...new Set([...st.pickup, ...st.from, ...st.to])]; // giữ thứ tự người dùng chọn (seq), trạm đi / đến chưa có thì nối cuối
+const withEnds = (st: { from: number[]; to: number[]; pickup: number[] }) => [...new Set([...st.from.filter((x) => !st.pickup.includes(x)), ...st.pickup, ...st.to])]; // giữ thứ tự người dùng chọn (seq); trạm đi chưa có thì đặt ĐẦU, trạm đến chưa có thì nối CUỐI (đúng thứ tự xe đi qua)
 
 // ---------- Hướng (directions + direction_via_region) ----------
 
@@ -805,6 +805,7 @@ export class RoutesService {
 // ghi thì cần đúng quyền của màn: tỉnh / trạm / điểm dừng → manage_stations; hướng / tuyến → manage_routes.
 // Màn Quản lý giá cũng cần đọc tuyến / hướng / trạm để dựng form khung giá nên manage_prices được đọc (không được ghi).
 const SCREEN = ['manage_stations', 'manage_routes', 'manage_prices'] as const;
+const STAFF_READ = ['book_ticket', 'sell_ticket', 'view_transship', 'transship_pickup', 'transship_assign', 'print_transship_list', 'print_transship_ticket'] as const;
 const id = () => new IdPipe(MAX_ID);
 
 // Controller Network: gắn route với service, quyền do @RequirePermission khai báo (guard toàn cục kiểm).
@@ -829,7 +830,8 @@ export class NetworkController {
   @RequirePermission('manage_stations') @Post('regions/:id/move') @HttpCode(204)
   moveRegion(@Auth() ctx: AuthCtx, @Param('id', id()) i: number, @Body() b: MoveBody) { return this.regions.move(ctx, i, b.delta); }
 
-  @RequirePermission(...SCREEN, ...TRIP_SCREEN) @Get('stations')
+  // Nhân viên bán vé / trung chuyển cũng đọc (không sửa): tờ vé in lấy tổng đài (hotline_ticket) của trạm đi / đến từ danh sách này.
+  @RequirePermission(...SCREEN, ...TRIP_SCREEN, ...STAFF_READ) @Get('stations')
   listStations() { return this.stations.list(); }
   @RequirePermission('manage_stations') @Get('stations/staff-counts')
   staffCounts() { return this.stations.staffCounts(); }

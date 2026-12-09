@@ -4,7 +4,7 @@ import { byOrder } from '@/entities/network';
 import { canSwitchDirection, directionPath, pickRoute, suggestTripName } from '@/entities/trip';
 import type { Errors, TripPlanField, TripPlanInput } from '@/entities/trip';
 import { formatMoney } from '@/shared/lib';
-import { ak, cx, FieldError, fieldA11y, FormSection, OrderBadge, PickOrderList, SearchSelect } from '@/shared/ui';
+import { ak, cx, FieldError, fieldA11y, FormSection, OrderBadge, PickOrderList, SearchSelect, TimeInput24 } from '@/shared/ui';
 import { farePrice, stationName } from './lookups';
 import type { TripLookups } from './lookups';
 import styles from './TripsPage.module.css';
@@ -62,25 +62,33 @@ export function PlanFields<F extends TripPlanInput>({
     const ok = routes.find((r) => r.id === routeId)?.pickupStationIds ?? [];
     return ids.filter((x) => ok.includes(x));
   };
+  // Tạo mới / phơi mẫu: chọn (hoặc đổi sang) một tuyến thì lộ trình điền sẵn theo thứ tự trạm nhận thêm của tuyến (trừ trạm đi / đến), vẫn sửa được.
+  // Cùng tuyến (vd chỉ đổi trạm) hoặc sửa phơi đã tạo: giữ lựa chọn hiện có, chỉ bỏ trạm không còn thuộc tuyến.
+  const pickupsFor = (routeId: number | null, fromId: number | null, toId: number | null, current: number[]) =>
+    origin || routeId === form.routeId
+      ? keepPickups(routeId, current)
+      : (routes.find((r) => r.id === routeId)?.pickupStationIds ?? []).filter((x) => x !== fromId && x !== toId);
   const pickStations = (patch: Partial<TripPlanInput>) => {
     const next = { ...form, ...patch };
     const routeId = pickRoute(routes, next.directionId, next.fromStationId, next.toStationId)?.id ?? null;
-    onChange(withName({ ...patch, routeId, pickupStationIds: keepPickups(routeId, next.pickupStationIds) }));
+    onChange(withName({ ...patch, routeId, pickupStationIds: pickupsFor(routeId, next.fromStationId, next.toStationId, next.pickupStationIds) }));
   };
   const regionOf = (stationId: number | null) => (stationId == null ? undefined : stations.find((s) => s.id === stationId)?.regionId);
   const originDir = origin ? directions.find((d) => d.id === origin.directionId) : undefined;
   const pickDirection = (v: string) => {
     const nd = directions.find((d) => d.id === num(v));
     // Tạo mới / phơi mẫu: đổi hướng thì chọn lại trạm từ đầu.
-    if (!origin || !nd)
+    if (!origin || !nd) {
+      const routeId = pickRoute(routes, num(v), null, null)?.id ?? null;
       return onChange({
         directionId: num(v),
-        routeId: pickRoute(routes, num(v), null, null)?.id ?? null,
+        routeId,
         fromStationId: null,
         toStationId: null,
-        pickupStationIds: [],
+        pickupStationIds: pickupsFor(routeId, null, null, []),
         ...(autoName ? { name: '' } : {}),
       });
+    }
     // Sửa phơi: giữ trạm đi / trạm đến còn đúng tỉnh của hướng mới, trạm nhận thêm còn trên lộ trình mới. Hướng mới chèn thêm tỉnh ĐI ở đầu
     // (SG-AG → BD-SG-AG) thì trạm đi là trạm của tỉnh đi MỚI (giữ trạm đang chọn nếu đúng tỉnh, không thì lấy trạm đầu của tỉnh) và trạm đi
     // CŨ trở thành trạm nhận thêm (backend bắt buộc khi phơi đã có vé: 409 TRIP_HAS_TICKETS). Đổi về hướng cũ thì trả lại trạm đi cũ.
@@ -144,12 +152,13 @@ export function PlanFields<F extends TripPlanInput>({
   const timeField = (
     <div className={ak.fld}>
       {label('departTime', 'Giờ khởi hành')}
-      <input
-        type="time"
-        {...fieldA11y(id('departTime'), errors.departTime)}
+      <TimeInput24
+        id={id('departTime')}
+        invalid={!!errors.departTime}
+        describedBy={errors.departTime ? `${id('departTime')}-err` : undefined}
         value={form.departTime}
         disabled={readOnly}
-        onChange={(e) => onChange(withName({ departTime: e.target.value }))}
+        onChange={(v) => onChange(withName({ departTime: v }))}
       />
       <FieldError id={id('departTime')} error={errors.departTime} />
     </div>
@@ -209,7 +218,7 @@ export function PlanFields<F extends TripPlanInput>({
             'routeId',
             form.routeId,
             routeList.map((r) => ({ value: String(r.id), label: r.active ? r.label : `${r.label} · đã tắt` })),
-            (v) => onChange({ routeId: num(v), pickupStationIds: keepPickups(num(v), form.pickupStationIds) }),
+            (v) => onChange({ routeId: num(v), pickupStationIds: pickupsFor(num(v), form.fromStationId, form.toStationId, form.pickupStationIds) }),
             readOnly || !dir,
           )}
           {errors.routeId ? (

@@ -75,6 +75,7 @@ ok(r.s === 403 && code(r) === 'DEVICE_BLOCKED', 'đăng nhập từ thiết bị
 ok((await admin.get('/admin/auth-log/events?event_type=login_blocked&reason=device_blocked&limit=5')).j.items.length > 0, 'sự kiện login_blocked ghi lý do device_blocked');
 const fresh = new Client(); // máy mới (không có cookie thiết bị) vẫn đăng nhập được
 ok((await fresh.post('/auth/login', { username: 'an.tongdai', password: 'Demo12345' })).s === 200, 'thiết bị khác của cùng tài khoản đăng nhập được');
+await fresh.post('/auth/logout', {}); // một tài khoản một phiên: trả phiên lại trước khi máy `t` đăng nhập
 ok((await admin.get('/admin/auth-log/devices?status=blocked')).j.some((d) => d.device_id === dev.device_id && d.block_note === 'máy lạ' && d.blocked_by_name), 'lọc thiết bị bị chặn');
 ok((await admin.post(`/admin/auth-log/devices/${dev.device_id}/unblock`)).s === 200, 'mở chặn thiết bị');
 ok(code(await admin.post(`/admin/auth-log/devices/${dev.device_id}/unblock`)) === 'NOT_BLOCKED', 'mở chặn lần 2 → 409');

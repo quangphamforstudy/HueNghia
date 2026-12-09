@@ -27,10 +27,7 @@ export const LEG_STATUS_LABEL: Record<Leg, Record<LegStatus, string>> = {
   dropoff: { waiting: 'Chờ điều phối', enroute: 'Đang trung chuyển', done: 'Đã trả' },
 };
 
-export const EMPTY_FILTERS: TransshipFilters = { search: '', fromPlace: '', toPlace: '', timeSlot: '', assigned: '' };
-
-/** Chặng mà cột Trung chuyển / Phòng vé của tab đang xem: tab "trả" xem chặng trả, các tab còn lại xem chặng đón. */
-export const legOfTab = (tab: TransshipTab): Leg => (tab === 'dropoff' ? 'dropoff' : 'pickup');
+export const EMPTY_FILTERS: TransshipFilters = { search: '', fromPlace: '', toPlace: '', timeFrom: '', timeTo: '', assigned: '' };
 
 export const legOf = (row: TransshipRow, leg: Leg): LegState => (leg === 'pickup' ? row.pickup : row.dropoff);
 
@@ -44,33 +41,57 @@ export const hasLiveTicket = (r: TransshipRow) => r.ticketId != null && r.ticket
 export const hasPickupLeg = (r: TransshipRow) => (r.guestType === 'Trung chuyển' && !!r.pickupAddress.trim()) || r.pickupRequestId != null;
 export const hasDropoffLeg = (r: TransshipRow) => r.ticketId != null && !!r.dropoffAddress.trim();
 
-/** TC-18: tab nào hiện dòng nào. Mỗi khách đúng một dòng ở mỗi tab (dòng do backend gộp theo vé), nên chỉ cần lọc theo chặng. */
+/**
+ * Dòng có hiện ở chặng ĐÓN không: khách Rước liền luôn hiện (kể cả đang chờ); khách trung chuyển thường chỉ hiện sau khi đã bấm "In vé trung chuyển"
+ * (shuttle_assignment.ticket_printed_at) — chưa in thì chưa vào danh sách. In lại vẫn hiện, chỉ đổi giờ.
+ */
+export const showsPickupLeg = (r: TransshipRow) => r.pickupRequestId != null || (hasPickupLeg(r) && r.pickup.ticketPrintedAt != null);
+
+/** Dòng có hiện ở chặng TRẢ không: chỉ vé đã bán (ticket.sold_at) và có địa chỉ trả; vé giữ chỗ / đặt trước chưa bán thì chưa hiện. */
+export const showsDropoffLeg = (r: TransshipRow) => hasDropoffLeg(r) && r.soldAt != null;
+
+/**
+ * TC-18: tab nào hiện dòng nào. Tab Tất cả = hợp của chặng đón và chặng trả (mỗi khách một dòng); tab Trung chuyển đón / trả chỉ hiện khách đã in vé / đã bán;
+ * tab Rước liền hiện mọi khách Rước liền, kể cả khách chờ chưa có vé.
+ */
 export function rowInTab(r: TransshipRow, tab: TransshipTab): boolean {
   if (tab === 'walkin') return r.pickupRequestId != null;
-  if (tab === 'dropoff') return hasDropoffLeg(r);
-  if (tab === 'pickup') return r.pickupRequestId == null && hasPickupLeg(r); // khách Rước liền chỉ ở tab Rước liền (và Tất cả), không lặp ở Trung chuyển đón
-  return hasPickupLeg(r);
+  if (tab === 'dropoff') return showsDropoffLeg(r);
+  if (tab === 'pickup') return r.pickupRequestId == null && showsPickupLeg(r); // khách Rước liền chỉ ở tab Rước liền (và Tất cả), không lặp ở Trung chuyển đón
+  return showsPickupLeg(r) || showsDropoffLeg(r);
 }
 
-/** TC-13: ngày để lọc dòng ở tab này (tab trả theo chặng trả, còn lại theo chặng đón / ngày rước). */
-export const dayOfTab = (r: TransshipRow, tab: TransshipTab) => (tab === 'dropoff' ? r.dropoffDay : r.pickupDay);
+/**
+ * Chặng mà dòng `r` đang được hiện ở tab này: tab Trả = chặng trả; tab Tất cả = chặng đón, trừ dòng chỉ có chặng trả (vé đã bán, chưa in vé đón) thì chặng trả;
+ * các tab còn lại = chặng đón. Cột Trung chuyển / Phòng vé / In lúc và các thao tác (in vé, gán tài xế, ghi chú) của dòng theo chặng này.
+ */
+export const legOfRow = (r: TransshipRow, tab: TransshipTab): Leg => (tab === 'dropoff' || (tab === 'all' && !showsPickupLeg(r)) ? 'dropoff' : 'pickup');
+
+/** TC-13: ngày để lọc dòng ở tab này (chặng trả theo chặng trả, còn lại theo chặng đón / ngày rước). */
+export const dayOfTab = (r: TransshipRow, tab: TransshipTab) => (legOfRow(r, tab) === 'dropoff' ? r.dropoffDay : r.pickupDay);
 
 /** Khách Rước liền còn trong hàng chờ (ticket_id NULL). */
 export const isWaitingGuest = (r: TransshipRow) => r.pickupRequestId != null && r.ticketId == null;
 
-export type TimeSlot = Exclude<TransshipFilters['timeSlot'], ''>;
-export const TIME_SLOT_LABEL: Record<TimeSlot, string> = {
-  morning: 'Sáng (05:00 - 12:00)',
-  afternoon: 'Chiều (12:00 - 18:00)',
-  evening: 'Tối (18:00 - 24:00)',
+/** "HH:mm" → số phút trong ngày; rỗng / sai dạng → null. */
+const minutesOf = (hhmm: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
-/** Khung giờ theo giờ NHẬP khách / vé. Giờ 0–4 không thuộc khung nào (giữ như bản cũ). */
-export function inTimeSlot(ms: number | null, slot: TimeSlot): boolean {
+
+/**
+ * Khung giờ tự chọn theo giờ NHẬP khách / vé (phần giờ:phút, bỏ qua ngày), tính cả hai đầu, độ chính xác tới phút.
+ * Chỉ nhập "Từ" = từ giờ đó trở đi; chỉ nhập "Đến" = tới giờ đó; "Từ" lớn hơn "Đến" = khung qua đêm (vd 22:00 → 05:00). Để trống cả hai = không lọc.
+ */
+export function inTimeRange(ms: number | null, from: string, to: string): boolean {
+  const a = minutesOf(from);
+  const b = minutesOf(to);
+  if (a == null && b == null) return true;
   if (ms == null) return false;
-  const h = new Date(ms).getHours();
-  if (slot === 'morning') return h >= 5 && h < 12;
-  if (slot === 'afternoon') return h >= 12 && h < 18;
-  return h >= 18;
+  const d = new Date(ms);
+  const m = d.getHours() * 60 + d.getMinutes();
+  if (a != null && b != null) return a <= b ? m >= a && m <= b : m >= a || m <= b;
+  return a != null ? m >= a : m <= (b as number);
 }
 
 /** Bỏ dấu + hạ chữ thường để tìm không phân biệt dấu. */
@@ -163,7 +184,7 @@ export function filterRows(rows: readonly TransshipRow[], tab: TransshipTab, f: 
       if (f.toPlace && r.toPlace !== f.toPlace) return false;
       if (f.assigned === 'pending' && hasLiveTicket(r)) return false;
       if (f.assigned === 'assigned' && !hasLiveTicket(r)) return false;
-      if (f.timeSlot && !inTimeSlot(r.createdAt, f.timeSlot)) return false;
+      if (!inTimeRange(r.createdAt, f.timeFrom, f.timeTo)) return false;
       return true;
     })
     .sort((a, b) => Number(isWaitingGuest(b)) - Number(isWaitingGuest(a)) || (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.key.localeCompare(b.key));
@@ -277,10 +298,10 @@ export function withInserts(
 }
 
 /**
- * Cột "In lúc" (TC-24): tab Trung chuyển TRẢ = giờ bán vé (vé trả in cùng vé xe lúc bán); các tab còn lại = giờ bấm "In vé trung chuyển"
- * chặng đón lần mới nhất (gán tài xế không ghi). Giờ rước (print batch) không ghi vào cột này.
+ * Cột "In lúc" (TC-24): chặng TRẢ = giờ bán vé (vé trả in cùng vé xe lúc bán); chặng đón = giờ bấm "In vé trung chuyển" lần mới nhất
+ * (gán tài xế không ghi). Giờ rước (print batch) không ghi vào cột này.
  */
-export const printedAtOf = (r: TransshipRow, tab: TransshipTab): number | null => (tab === 'dropoff' ? r.soldAt : r.pickup.ticketPrintedAt);
+export const printedAtOf = (r: TransshipRow, tab: TransshipTab): number | null => (legOfRow(r, tab) === 'dropoff' ? r.soldAt : r.pickup.ticketPrintedAt);
 
 /** Số khách của một lượt chỉ định: ghế đôi chở 2 khách (TC-15). */
 export const guestsOfSeats = (seatCount: number, isDouble: boolean) => seatCount * (isDouble ? 2 : 1);

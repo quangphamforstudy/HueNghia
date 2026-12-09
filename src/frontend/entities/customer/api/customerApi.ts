@@ -11,7 +11,7 @@ import type { Customer, CustomerAccountInfo, CustomerDetail, CustomerFilters, Cu
  *   GET /admin/customers?q&sort=code|trips&min_trips&limit&offset
  *        → { items[{ customer_id, customer_code, full_name, phone, trip_count, first_stop, last_stop, first_seen_at, last_seen_at }], total }
  *        q tìm theo mã KH / tên / SĐT. sort = code (mã KH tăng dần, tab Danh sách) hoặc trips (số chuyến giảm dần, tab Khách thường xuyên).
- *        min_trips (tùy chọn) = chỉ lấy khách có trip_count >= giá trị này; tab Khách thường xuyên gửi 5 (khách thân thiết), khách vãng lai KHÔNG được liệt kê.
+ *        min_trips (tùy chọn) = chỉ lấy khách có trip_count >= giá trị này; tab Khách thường xuyên gửi 6 (khách thân thiết), khách vãng lai KHÔNG được liệt kê.
  *        total đếm theo bộ lọc này để phân trang đúng.
  *        first_stop → last_stop = cặp trạm đi - trạm đến xuất hiện NHIỀU NHẤT trong vé của khách. first_seen_at / last_seen_at = lần đầu / gần nhất có vé.
  *        Mỗi khách còn có sold_tickets_count, booked_tickets_count, cancelled_tickets_count (số vé), sold_amount (vé đã bán),

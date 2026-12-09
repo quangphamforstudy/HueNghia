@@ -1,0 +1,192 @@
+erDiagram
+    %% ===== HÀNG HÓA + PHƠI HÀNG — ERD (bản nháp 07/12/2026, chưa chủ duyệt) =====
+    %% Nguồn: HueNghiaMain/src/pages/cargo (cargo.html, manifest.html, delivery.html, returned.html, cod.html + netting.js), hiện lưu localStorage:
+    %%   hueNghia_cargos -> cargo_items | hueNghia_manifests -> cargo_manifests | hueNghia_stationNetting -> cargo_station_nettings
+    %% Code DB: src/backend/prisma/migrations/20261207090000_cargo/migration.sql + models Cargo* trong schema.prisma.
+    %% .
+    %% (H1) PHƠI HÀNG LIÊN KẾT PHƠI VÉ HOẶC ĐỘC LẬP — một bảng, một cột:
+    %%   cargo_manifests.trip_id -> trips.id (phơi vé / chuyến, ERD_Phoi)
+    %%     có giá trị : phơi hàng đi kèm chuyến đó (nút "Tạo phơi hàng từ phơi xe vé" ở manifest.html: điền sẵn biển số, tài xế, giờ)
+    %%     NULL       : phơi hàng tự tạo (xe hàng riêng, hoặc xe ngoài danh mục), không liên quan phơi vé nào
+    %%   Một phơi vé có NHIỀU phơi hàng (mỗi cặp trạm đi x trạm đến một phơi, như form hiện tại); UNIQUE một phần (trip_id, from, to) khi chưa hủy.
+    %%   Chỉ gắn vào phơi vé đang mở, không phải phơi mẫu / đã hủy (trigger cargo_manifest_check_trip).
+    %%   Hủy phơi vé khi còn phơi hàng hiệu lực gắn vào bị chặn (trigger trip_cancel_check_cargo): phải hủy / gỡ phơi hàng trước.
+    %%   Gỡ liên kết = UPDATE trip_id = NULL (phơi hàng sống tiếp, thành độc lập).
+    %% (H1b) NHIỀU TRẠM ĐI - MỘT TRẠM ĐẾN: cargo_manifests.to_station_id (1) + cargo_manifest_from_stations (>= 1, ứng dụng kiểm; không trùng trạm đến).
+    %%   Tạo từ phơi vé: ứng dụng đọc trạm gợi ý từ trips.from_station_id + trip_pickup_stations (trạm phơi vé nhận được), hiện dạng tick; người dùng tick thêm / bỏ bớt.
+    %%   Tick nhiều trạm đến = sinh nhiều phơi hàng (mỗi phơi một trạm đến), cùng danh sách trạm đi. Chốt xong là bản chụp, đổi phơi vé không đổi phơi hàng.
+    %%   Tạo từ xe có sẵn (không cần phơi vé): chọn vehicles.id (loại xe cho phép chở hàng: vehicle_types.is_cargo) -> điền plate / vehicle_type_id / tài xế mặc định; trip_id để trống.
+    %% (H1c) CHUYỂN NHIỀU HÀNG LÊN PHƠI: UPDATE cargo_items SET manifest_id, status = in_transit cho nhiều đơn một lượt (1 giao dịch) + một dòng cargo_events 'transferred' mỗi đơn.
+    %%   IN PHƠI: đọc, không lưu: cargo_manifests (+ from_stations, trạm đến, biển số, tài xế, phụ xe) JOIN cargo_items WHERE manifest_id = ? AND deleted_at IS NULL; tổng số lượng, cước, COD, tiền gửi cộng tại chỗ.
+    %%   Gợi ý: đơn chỉ nên lên phơi khi order_from_station_id thuộc trạm đi của phơi (ứng dụng kiểm).
+    %% (H1d) [CHỐT 09/12/2026] Một phơi vé chỉ có MỘT phơi hàng còn hiệu lực cho mỗi trạm đến. Phơi hàng GẮN phơi vé phải CÙNG XE với phơi vé (trigger cargo_manifest_check_trip):
+    %%   phơi vé phải đã chỉ định xe; đổi xe phơi vé thì phơi hàng đang mở đi theo (trigger trip_vehicle_sync_cargo), bỏ xe hoặc đổi khi phơi hàng đã nhận xe thì bị chặn.
+    %%   Phơi hàng KHÔNG gắn phơi vé: chọn xe tùy ý (xe trong danh mục hoặc chỉ biển số chữ). Có vehicle_id thì plate / vehicle_type_id luôn lấy theo xe.
+    %% (H2) BIỂN SỐ / TÀI XẾ LÀ BẢN CHỤP (trừ xe của phơi hàng gắn phơi vé, xem H1d), không đọc sống từ trips: giống trip_manifests (plate, driver_name...). Phơi hàng độc lập cũng dùng đúng các cột này,
+    %%   nên mọi truy vấn phơi hàng không cần JOIN trips. vehicle_id / driver_id NULL = xe, người ngoài danh mục (chỉ có chữ).
+    %% (H3) ĐƠN HÀNG (cargo_items): trạm đi / đến của ĐƠN (order_*_station_id) không đổi; trạm hiện tại suy từ phơi hàng đang chở. Gán vào phơi = manifest_id.
+    %%   Hàng trả về chuyển lại phơi khác = đổi manifest_id + status in_transit (lịch sử ở cargo_events). Gửi một phần số lượng = tách đơn con (parent_item_id, fee = 0).
+    %%   Chỉ cash / hot / partner_cash có money_amount > 0 (CHECK). baga có thể gắn ticket_id (vé của khách) — liên kết phơi vé ở mức vé.
+    %% (H4) TIỀN [CHỐT 09/12/2026: luôn tròn nghìn, CHECK % 1000 = 0, lưu đồng; giao diện nhập theo nghìn]: cargo_payments là sổ tiền theo người + trạm thu (nguồn kết ca hàng hóa, ERD_KetCa chưa có phần hàng). KHÔNG lưu cờ "đã thu":
+    %%   đã thu cước = SUM(freight) so với cargo_items.fee. Cước thu sau và COD ghi station_id = trạm đến. COD thực thu = cod_collected + dòng kind = cod.
+    %% (H5) CÔNG NỢ GIỮA TRẠM suy ra từ đơn (tiền gửi X->Y: X nợ Y; COD đã giao: Y nợ X); cargo_station_nettings chỉ lưu bút toán pay / reroute (netting.js).
+    %% (H6) [CHỐT 09/12/2026] XÓA ĐƠN = xóa mềm + GỠ KHỎI PHƠI luôn (manifest_id NULL), bắt buộc lý do (delete_reason) và ghi cargo_events 'deleted' kèm phơi cũ. Gỡ đơn khỏi phơi mà không xóa: event 'removed' bắt buộc lý do, đơn về pending. Không xóa cứng.
+    %% (H6b) [CHỐT 09/12/2026] Xóa đơn đã thu tiền: nhân viên hoàn tiền ngoài hệ thống, DB KHÔNG sinh dòng refund và không chặn; chỉ cần log xóa (cargo_events 'deleted' + delete_reason + deleted_by).
+    %%   Chỉ TRẠM GỬI (order_from_station_id) được xóa đơn; đơn đã giao (delivered) chỉ admin gốc xóa (ứng dụng ép, vì xóa làm lệch COD / công nợ).
+    %%   Phơi hàng ĐÃ NHẬN XE: không gỡ / xóa đơn khỏi phơi (trigger cargo_item_received_lock; riêng đơn 'returned' vẫn chuyển lại phơi khác được).
+    %%   HỦY PHƠI HÀNG: bắt buộc lý do (CHECK), chỉ phơi đang mở; trigger cargo_manifest_cancel_release đưa mọi đơn đang chở về pending và ghi event 'removed' từng đơn.
+    %% (H7) QUY TẮC ỨNG DỤNG (chưa ép ở DB): không thêm hàng vào phơi hàng status <> open; chuyển trạng thái đơn theo luồng pending -> in_transit -> delivered | unreceived | returned.
+    %% (H8) [CHỐT 09/12/2026] QUYỀN (nhóm cargo): access_cargo (vào trang), create_cargo_manifest, cancel_cargo_manifest, view_cargo_other_stations (chỉ xem trạm khác), manage_cargo_netting.
+    %%   PHẠM VI TRẠM (backend ép, theo employee_stations của người dùng): thao tác chỉ trên đơn có order_from / order_to / created_station thuộc trạm mình, và phơi hàng có trạm đi / đến thuộc trạm mình;
+    %%   view_cargo_other_stations chỉ cho XEM phần còn lại, không thao tác. Admin gốc: mọi trạm. Người thao tác trỏ users.user_id (như ERD_Phoi).
+    %% (H9) ĐỂ SAU [chốt 09/12/2026]: Kết ca hàng hóa (ket-ca.html: nhận hàng + giao hàng), liên kết khách hàng (customers) cho người gửi / nhận, bảng giá cước (hiện nhập tay, mặc định 150.000).
+    %% .
+    %% BẢNG ĐỌC (chỉ vẽ khung): users, stations, trips, vehicles, vehicle_types, employees, tickets, directions, permissions.
+
+    trips |o--o{ cargo_manifests : "trip_id: phơi vé (NULL = phơi hàng độc lập)"
+    stations ||--o{ cargo_manifests : "to_station_id (một trạm đến)"
+    cargo_manifests ||--|{ cargo_manifest_from_stations : "nhiều trạm đi"
+    stations ||--o{ cargo_manifest_from_stations : "station_id"
+    vehicles |o--o{ cargo_manifests : "vehicle_id (NULL = xe ngoài)"
+    vehicle_types |o--o{ cargo_manifests : "vehicle_type_id"
+    employees |o--o{ cargo_manifests : "driver_id / helper_id"
+    users ||--o{ cargo_manifests : "created_by"
+
+    cargo_manifests |o--o{ cargo_items : "manifest_id (NULL = chưa chuyển)"
+    cargo_items |o--o{ cargo_items : "parent_item_id (đơn tách)"
+    tickets |o--o{ cargo_items : "ticket_id (baga, tùy chọn)"
+    directions |o--o{ cargo_items : "direction_id"
+    stations ||--o{ cargo_items : "order_from / order_to / created_station"
+    users ||--o{ cargo_items : "created / transferred / arrived / delivered / returned / deleted"
+
+    cargo_items ||--o{ cargo_payments : "tiền của đơn"
+    cargo_items ||--o{ cargo_events : "lịch sử (chỉ thêm)"
+    cargo_manifests |o--o{ cargo_events : "manifest_id"
+    stations ||--o{ cargo_payments : "trạm thu"
+    users ||--o{ cargo_payments : "người thu"
+    stations ||--o{ cargo_station_nettings : "from / to / via"
+
+    trips {
+        bigint id PK "ERD_Phoi (đọc)"
+        text status "open | cancelled"
+        bool is_template
+    }
+
+    cargo_manifests {
+        bigint id PK
+        bigint trip_id FK "NULL = độc lập; có = đi kèm phơi vé"
+        text name
+        bigint to_station_id FK "MỘT trạm đến"
+        date manifest_date
+        time departure_time
+        bigint vehicle_id FK "NULL = xe ngoài danh mục"
+        bigint vehicle_type_id FK
+        text plate "bản chụp, NOT NULL"
+        bigint driver_id FK
+        text driver_name "bản chụp"
+        text driver_phone
+        bigint helper_id FK
+        text helper_name
+        text status "open | received | cancelled (CHECK)"
+        timestamptz arrived_at "status = received"
+        uuid received_by FK
+        text cancel_reason "bắt buộc khi cancelled"
+        timestamptz cancelled_at
+        uuid cancelled_by FK
+        uuid created_by FK
+        timestamptz created_at
+        uuid updated_by FK
+        timestamptz updated_at
+    }
+
+    cargo_manifest_from_stations {
+        bigint manifest_id PK,FK
+        bigint station_id PK,FK "CHECK (trigger) khác trạm đến"
+        int seq "thứ tự hiển thị"
+    }
+
+    cargo_items {
+        bigint id PK
+        text code UK "DH000001 từ cargo_code_seq; đơn tách: <mã gốc>.<n>"
+        bigint parent_item_id FK
+        text category "goods | cash | hot | partner_cash | baga"
+        text name
+        int quantity "CHECK >= 1"
+        int original_quantity "CHECK >= quantity"
+        text unit
+        bigint money_amount "chỉ đơn tiền; CHECK khớp category"
+        numeric length_cm
+        numeric width_cm
+        numeric height_cm
+        numeric weight_kg
+        text note
+        text sender_name
+        text sender_phone
+        text receiver_name
+        text receiver_phone
+        bigint ticket_id FK "baga của vé"
+        bigint direction_id FK
+        bigint order_from_station_id FK
+        bigint order_to_station_id FK
+        bigint fee "cước; 0 = miễn"
+        bigint cod_amount "thu hộ"
+        text pickup_address
+        bigint pickup_fee
+        text delivery_address
+        bigint delivery_fee
+        text status "pending | in_transit | delivered | returned | unreceived"
+        bigint manifest_id FK "phơi hàng đang chở"
+        timestamptz transferred_at
+        uuid transferred_by FK
+        timestamptz arrived_at "quét kiểm tại trạm đến"
+        uuid arrived_by FK
+        timestamptz delivered_at
+        uuid delivered_by FK
+        bigint cod_collected "thực thu lúc giao"
+        timestamptz returned_at
+        uuid returned_by FK
+        text return_reason "bắt buộc khi returned"
+        bigint created_station_id FK
+        uuid created_by FK
+        timestamptz created_at
+        uuid updated_by FK
+        timestamptz updated_at
+        timestamptz deleted_at "xóa mềm"
+        uuid deleted_by FK
+        text delete_reason
+    }
+
+    cargo_payments {
+        bigint id PK
+        bigint item_id FK
+        text kind "freight | pickup_fee | delivery_fee | cod | refund"
+        bigint amount "CHECK > 0"
+        text method "Tiền mặt | Chuyển khoản"
+        text reference "chỉ khi Chuyển khoản"
+        bigint station_id FK "trạm thu"
+        uuid created_by FK
+        timestamptz paid_at
+    }
+
+    cargo_events {
+        bigint id PK
+        bigint item_id FK
+        text event "created | edited | transferred | removed | arrived | delivered | returned | unreceived | split | deleted"
+        bigint manifest_id FK
+        int quantity
+        text note
+        uuid created_by FK
+        timestamptz created_at
+    }
+
+    cargo_station_nettings {
+        bigint id PK
+        text kind "pay | reroute"
+        bigint from_station_id FK
+        bigint to_station_id FK
+        bigint via_station_id FK "bắt buộc khi reroute"
+        bigint amount "CHECK > 0"
+        text note
+        uuid created_by FK
+        timestamptz created_at
+    }

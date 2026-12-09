@@ -77,7 +77,10 @@ ok(r.r.s === 403 && code(r.r) === 'ACCOUNT_INACTIVE', 'tài khoản đang khóa 
 r = await login('em.phuxe', 'Demo12345');
 ok(r.r.s === 403 && code(r.r) === 'ACCOUNT_INACTIVE', 'nhân viên tạm ngưng (trạng thái khóa) → không đăng nhập được', r.r);
 ok((await login('ha.hr', 'sai-mat-khau')).r.s === 401 && (await login('khong.co', 'Demo12345')).r.s === 401, 'sai mật khẩu / không có tài khoản → 401');
-ok((await login('HA.HR', 'Demo12345')).r.s === 200, 'tên đăng nhập không phân biệt hoa thường');
+// một tài khoản chỉ có một phiên: đăng xuất phiên ha.hr trước, thử đăng nhập bằng chữ HOA, rồi đăng nhập lại phiên cho các bước sau
+await hr.c.post('/auth/logout', {});
+{ const up = await login('HA.HR', 'Demo12345'); ok(up.r.s === 200, 'tên đăng nhập không phân biệt hoa thường'); await up.c.post('/auth/logout', {}); }
+await hr.c.post('/auth/login', { username: 'ha.hr', password: 'Demo12345' });
 ok((await hr.c.get('/auth/session')).j?.user?.role?.name === 'Nhân sự', 'GET /auth/session trả role theo loại nhân viên');
 
 // ========== LOẠI NHÂN VIÊN ==========
