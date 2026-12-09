@@ -227,7 +227,7 @@ CREATE TABLE cargo_events (
   note         TEXT,
   created_by   UUID NOT NULL REFERENCES users(user_id),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT cargo_events_event_chk CHECK (event IN ('created', 'edited', 'transferred', 'removed', 'arrived', 'delivered', 'returned', 'unreceived', 'split', 'deleted'),
+  CONSTRAINT cargo_events_event_chk CHECK (event IN ('created', 'edited', 'transferred', 'removed', 'arrived', 'delivered', 'returned', 'unreceived', 'split', 'deleted')),
   -- gỡ khỏi phơi / xóa đơn: bắt buộc lý do
   CONSTRAINT cargo_events_reason_chk CHECK (event NOT IN ('removed', 'deleted') OR btrim(coalesce(note, '')) <> '')
 );
